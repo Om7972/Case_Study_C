@@ -1,12 +1,12 @@
-"""Professional multi-tab Excel workbook generator with charts and formatting for Case C."""
+"""Professional 7-tab Excel workbook generator (Case_C_Results.xlsx) using OpenPyXL."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import openpyxl
 from openpyxl.chart import BarChart, LineChart, Reference
+from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 import pandas as pd
@@ -23,6 +23,7 @@ PASS_FILL = PatternFill("solid", fgColor="E2EFDA")
 WARN_FILL = PatternFill("solid", fgColor="FFF2CC")
 ALERT_FILL = PatternFill("solid", fgColor="FCE4D6")
 INPUT_FILL = PatternFill("solid", fgColor="FFF9DB")
+NOTE_FILL = PatternFill("solid", fgColor="F2F4F8")
 
 TITLE_FONT = Font(name="Calibri", size=14, bold=True, color="1F4E78")
 PURPOSE_FONT = Font(name="Calibri", size=10, italic=True, color="333333")
@@ -30,6 +31,10 @@ SECTION_FONT = Font(name="Calibri", size=11, bold=True, color="1F4E78")
 HEADER_FONT = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
 BOLD_FONT = Font(name="Calibri", size=10, bold=True, color="000000")
 BODY_FONT = Font(name="Calibri", size=10, bold=False, color="000000")
+
+RED_CF_FONT = Font(name="Calibri", size=10, bold=True, color="9C0006")
+AMBER_CF_FONT = Font(name="Calibri", size=10, bold=False, color="9C6500")
+GREEN_CF_FONT = Font(name="Calibri", size=10, bold=False, color="006100")
 
 THIN_SIDE = Side(style="thin", color="D9D9D9")
 CELL_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN_SIDE)
@@ -45,13 +50,13 @@ def _style_header_row(ws, row_idx: int, start_col: int, headers: list[str]) -> N
     ws.row_dimensions[row_idx].height = 24
 
 
-def _auto_fit_columns(ws, min_width: int = 11, max_width: int = 46) -> None:
+def _auto_fit_columns(ws, min_width: int = 11, max_width: int = 44) -> None:
     for col in ws.columns:
         col_letter = get_column_letter(col[0].column)
         max_len = 0
         for cell in col:
             if cell.row <= 2 and cell.column == 2:
-                continue  # Don't let cell B2 long purpose string blow up column B width
+                continue  # Keep B1/B2 banners from stretching column B
             val = "" if cell.value is None else str(cell.value)
             first_line = val.splitlines()[0] if val else ""
             max_len = max(max_len, len(first_line))
@@ -61,9 +66,31 @@ def _auto_fit_columns(ws, min_width: int = 11, max_width: int = 46) -> None:
 def _write_purpose_banner(ws, title: str, purpose: str) -> None:
     ws["B1"] = title
     ws["B1"].font = TITLE_FONT
-    ws["B2"] = purpose
+    ws["B2"] = f"Purpose: {purpose}"
     ws["B2"].font = PURPOSE_FONT
     ws.views.sheetView[0].showGridLines = True
+
+
+def _write_notes_block(ws, start_row: int, title: str, notes: list[tuple[str, str]]) -> int:
+    ws.cell(start_row, 2, title).font = SECTION_FONT
+    r_idx = start_row + 1
+    for label, text in notes:
+        c_lbl = ws.cell(r_idx, 2, label)
+        c_lbl.font = BOLD_FONT
+        c_lbl.fill = SUBHEADER_FILL
+        c_lbl.border = CELL_BORDER
+        c_lbl.alignment = Alignment(vertical="top", wrap_text=True)
+
+        ws.merge_cells(start_row=r_idx, start_column=3, end_row=r_idx, end_column=7)
+        c_txt = ws.cell(r_idx, 3, text)
+        c_txt.font = BODY_FONT
+        c_txt.fill = NOTE_FILL
+        c_txt.alignment = Alignment(vertical="top", wrap_text=True)
+        for col_i in range(3, 8):
+            ws.cell(r_idx, col_i).border = CELL_BORDER
+        ws.row_dimensions[r_idx].height = 30 if len(text) > 105 else 22
+        r_idx += 1
+    return r_idx - 1
 
 
 def _write_dataframe_table(
@@ -74,8 +101,9 @@ def _write_dataframe_table(
     headers: list[str] | None = None,
     formats: dict[str, str] | None = None,
     status_col: str | None = None,
+    add_autofilter: bool = False,
 ) -> int:
-    """Write a DataFrame starting at (start_row, start_col) and return last written row."""
+    """Write a DataFrame as a styled table and optionally attach an Excel AutoFilter."""
     cols = list(df.columns)
     hdrs = headers or cols
     _style_header_row(ws, start_row, start_col, hdrs)
@@ -102,13 +130,22 @@ def _write_dataframe_table(
                 sval = str(val).upper()
                 if any(k in sval for k in ["PASS", "BALANCED", "COMPLETE", "TRUE"]):
                     cell.fill = PASS_FILL
-                elif any(k in sval for k in ["MATERIAL", "PARTIAL", "FALSE"]):
+                elif any(k in sval for k in ["MATERIAL", "PARTIAL", "MISSING_FX_ALL", "ZERO_REVENUE", "FALSE"]):
                     cell.fill = ALERT_FILL
                 elif any(k in sval for k in ["ROUNDING", "FLAGGED"]):
                     cell.fill = WARN_FILL
-    return start_row + len(df)
+
+    end_row = start_row + len(df)
+    if add_autofilter and len(df) > 0:
+        start_letter = get_column_letter(start_col)
+        end_letter = get_column_letter(start_col + len(cols) - 1)
+        ws.auto_filter.ref = f"{start_letter}{start_row}:{end_letter}{end_row}"
+    return end_row
 
 
+# ---------------------------------------------------------------------------
+# 1. Submission
+# ---------------------------------------------------------------------------
 def _build_submission_sheet(
     wb: openpyxl.Workbook,
     cleaned: CleanedDatasets,
@@ -139,8 +176,8 @@ def _build_submission_sheet(
         for col_i in range(4, 7):
             ws.cell(idx, col_i).border = CELL_BORDER
 
-    # Section 1: Recommendation
-    ws["B8"] = "1. Recommendation"
+    # Section 1: Recommendation summary
+    ws["B8"] = "1. Recommendation (see Recommendation tab for full memo)"
     ws["B8"].font = SECTION_FONT
 
     rec_blocks = [
@@ -185,41 +222,25 @@ def _build_submission_sheet(
     row_ptr += 1
     key_df = pd.DataFrame(
         [
-            [1, f"${m['eg_apr_rev_usd']:,.2f}", "Electrical Global Apr 2026 Revenue (USD)", "Sum(-signed_usd) on Revenue excl. IC; down 7.59% MoM vs Mar", "Gross Margin %"],
-            [2, f"{m['emob_mar_gm']:.2f}% -> {m['emob_jun_gm']:.2f}%", "eMobility GM% rebound (Mar trough to Jun peak)", "(Rev - COGS) / Rev * 100 in USD excl. IC (+535 bps)", "Gross Margin %"],
-            [3, f"{m['manual_pct']:.2f}%", "Manual journal share (Jan-Jun 2026)", f"{m['manual_cnt']} MANUAL journals / {m['total_journals']:,} total journals", "Close Quality"],
+            [1, f"${m['eg_apr_rev_usd']:,.2f}", "Electrical Global Apr 2026 Revenue (USD)", "Sum(-signed_usd) on Revenue excl. IC; -7.59% MoM vs Mar", "Gross Margin"],
+            [2, f"{m['emob_mar_gm']:.2f}% -> {m['emob_jun_gm']:.2f}%", "eMobility GM% rebound (Mar trough to Jun peak)", "(Rev - COGS) / Rev * 100 in USD excl. IC (+535 bps)", "Gross Margin"],
+            [3, f"{m['manual_pct']:.2f}%", "Manual journal share (Jan-Jun 2026)", f"{m['manual_cnt']} MANUAL journals / {m['total_journals']:,} distinct journals", "Close Quality"],
             [4, f"{m['late_pct']:.2f}%", "Late posting rate (>=5th day of next month)", f"{m['late_cnt']} late journals (100% MANUAL); May peak {m['may_late_pct']:.2f}%", "Close Quality"],
-            [5, f"${m['material_unbalanced_usd']:,.2f}", "Material trial balance imbalances (4 AUTO-INV)", "Sum(debit - credit) across 4 BR01/IN01 10%-short-credit journals", "Monthly Trial Balance"],
+            [5, f"${m['material_unbalanced_usd']:,.2f}", "Material trial balance imbalances (4 AUTO-INV)", "Sum(debit - credit) across 4 BR01/IN01 10%-short-credit JEs", "Trial Balance"],
         ],
         columns=["#", "Number", "What it shows", "How you calculated it", "Source tab / table"],
     )
     row_ptr = _write_dataframe_table(ws, row_ptr, 2, key_df)
 
-    # Actions
+    # Section 2: Data Quality summary
     row_ptr += 2
-    ws.cell(row_ptr, 3, "Actions").font = BOLD_FONT
-    row_ptr += 1
-    actions_df = pd.DataFrame(
-        [
-            [1, "Withdraw Electrical Global April record callout; fix INR 2026-04 FX feed", "Controller / Treasury", "Before Friday update", "73.828 quote overstated IN01 April USD by ~5,450x"],
-            [2, "Defer reactive eMobility price cuts; review Q2 COGS & Service mix drivers", "Controller / eMobility FP&A", "Next week", "Margin recovered +535 bps since March to 26.71% in June"],
-            [3, "Supply official May 2026 BRL/USD FX rate and restate Vehicle May USD", "Corporate Treasury", "Before May/H1 close lock", "188 BR01 May lines (BRL 25.21M rev) currently untranslated"],
-            [4, "Investigate & post balancing entries for 4 AUTO-INV 10% short-credit JEs", "ERP / Inventory Accounting", "This week", "BR01 (x1) & IN01 (x3) out of balance by $30,278.63"],
-            [5, "Block closed cost centers (US01SLS02, CN01ITS05, MX01MFG01, BR01HRS06) & clear 599999", "Master Data & GL Ops", "Month-end close", "299 lines ($156.2M) posted post-expiry; 4 bank parks unmapped"],
-        ],
-        columns=["#", "Action", "Owner", "By when", "Why"],
-    )
-    row_ptr = _write_dataframe_table(ws, row_ptr, 2, actions_df)
-
-    # Section 2: Data Quality Findings
-    row_ptr += 2
-    ws.cell(row_ptr, 2, "2. Data Quality Findings").font = SECTION_FONT
+    ws.cell(row_ptr, 2, "2. Data Quality Findings (summary — full detail on Data Quality tab)").font = SECTION_FONT
     row_ptr += 1
     dq_rows = validation.summary_df[validation.summary_df["raw_issues"] > 0][
         ["table_name", "check_name", "raw_issues", "financial_value_usd", "disposition", "notes"]
     ].copy()
     dq_rows.insert(0, "#", range(1, len(dq_rows) + 1))
-    dq_rows.columns = ["#", "Table", "Issue found", "Raw count", "USD impact", "Decision (fix/flag/reject)", "Reason / details"]
+    dq_rows.columns = ["#", "Table", "Issue found", "Raw count", "USD impact", "Disposition", "Reason / details"]
     row_ptr = _write_dataframe_table(
         ws,
         row_ptr,
@@ -253,7 +274,7 @@ def _build_submission_sheet(
         ("How to run (one command)", "python src/main.py"),
         (
             "Design notes (layers, re-runnability, tests)",
-            "Modular src/ pipeline (data_loading -> data_cleaning -> transformations -> validation -> calculations -> excel_report); raw CSVs read-only; no synthetic FX/account invention; pytest suite verifies idempotency & invariants.",
+            "Modular src/ pipeline (data_loading -> data_cleaning -> transformations -> validation -> calculations -> excel_report); raw CSVs read-only; no synthetic FX/account invention; 9 pytest tests verify invariants & reproducibility.",
         ),
     ]:
         ws.cell(row_ptr, 3, lbl).font = BOLD_FONT
@@ -268,18 +289,19 @@ def _build_submission_sheet(
         ws.row_dimensions[row_ptr].height = 30 if "Design" in lbl else 20
         row_ptr += 1
 
-    # Section 4: KPIs & supporting analysis index
+    # Section 4: Workbook tabs index
     row_ptr += 2
     ws.cell(row_ptr, 2, "4. KPIs & supporting analysis").font = SECTION_FONT
     row_ptr += 1
     kpi_index = pd.DataFrame(
         [
-            [1, "Monthly Trial Balance", "Validates debit-credit balance at company-month and journal levels across Jan-Jun 2026.", "523 unbalanced JEs (519 rounding +/-0.01; 4 material AUTO-INV = $30,278.63)", "sum(debit) - sum(credit) per journal & company-month"],
-            [2, "Gross Margin %", "Tracks monthly gross margin % by segment in USD (Jan-Jun 2026), excluding intercompany accounts.", "Electrical Global Apr $27.01M (-7.59% MoM); eMobility +535 bps Mar->Jun", "(Revenue - COGS) / Revenue * 100 in USD excl. IC"],
-            [3, "Close Quality", "Measures month-end close discipline via manual journal % and late posting % by fiscal period and entity.", "10.21% manual (401/3,929); 1.43% late (56/3,929, all manual)", "MANUAL / total; entry_timestamp >= 5th day of next month"],
-            [4, "Data Quality & Exceptions", "Summarizes all data-quality checks, row reconciliations, and financial impacts before and after cleaning.", "INR FX fix prevented $108.58B distortion; BRL May FX missing (not invented)", "Raw vs. clean row reconciliation & USD impact"],
+            [1, "Data Quality", "Profiles all 5 CSVs, tracks rejections/corrections, and quantifies USD financial impact.", "INR FX fix prevented $108.58B distortion; BRL May FX missing (not invented)", "Raw vs. clean reconciliation & USD impact"],
+            [2, "Trial Balance", "Validates journal and company-month debit-credit balances with imbalance highlighting.", "523 unbalanced JEs (519 +/-0.01 rounding; 4 material AUTO-INV = $30,278.63)", "sum(debit) - sum(credit) per journal & company-month"],
+            [3, "Gross Margin", "Tracks monthly segment gross margin % in USD (Jan-Jun 2026), excluding intercompany.", "Electrical Global Apr $27.01M (-7.59% MoM); eMobility +535 bps Mar->Jun", "(Revenue - COGS) / Revenue * 100 in USD excl. IC"],
+            [4, "Close Quality", "Measures manual journal % and late posting discipline across periods and entities.", "10.21% manual (401/3,929); 1.43% late (56/3,929, 100% manual)", "Distinct journal_id counts; late >= 5th day of next month"],
+            [5, "Recommendation", "Presents the Controller decision memo, supporting KPIs, and prioritized action plan.", "NO-GO on Electrical Global callout; MODIFIED PLAN for eMobility", "Controller review backed by <=5 headline figures"],
         ],
-        columns=["#", "Tab name", "One-line purpose (cell B2)", "Key takeaway", "KPI definition used"],
+        columns=["#", "Tab name", "One-line purpose (cell B2)", "Key takeaway", "Methodology"],
     )
     row_ptr = _write_dataframe_table(ws, row_ptr, 2, kpi_index)
 
@@ -308,327 +330,9 @@ def _build_submission_sheet(
     ws.column_dimensions["F"].width = 44
 
 
-def _build_trial_balance_sheet(
-    wb: openpyxl.Workbook,
-    kpis: CalculationResults,
-) -> None:
-    ws = wb.create_sheet("Monthly Trial Balance")
-    _write_purpose_banner(
-        ws,
-        "Monthly Trial Balance (Company-Month & Material Journal Imbalances)",
-        "Validates debit-credit balance at company-month and journal levels across Jan-Jun 2026.",
-    )
-
-    jtb = kpis.journal_trial_balance
-    mat = jtb[jtb["tb_status"] == "MATERIAL_IMBALANCE"][
-        ["journal_id", "company_code", "segment", "fiscal_period", "currency", "source", "debit_local", "credit_local", "diff_local", "diff_usd"]
-    ].copy()
-
-    # Summary strip
-    ws["B4"] = "Trial Balance Control Summary"
-    ws["B4"].font = SECTION_FONT
-    summary_df = pd.DataFrame(
-        [
-            ["Total Clean Journals", int(len(jtb))],
-            ["Strictly Balanced Journals (diff = 0.00)", int((jtb["tb_status"] == "BALANCED").sum())],
-            ["Minor Rounding Imbalances (|diff| <= 0.05)", int((jtb["tb_status"] == "ROUNDING_IMBALANCE").sum())],
-            ["Material Imbalances (|diff| > 0.05, all AUTO-INV)", int(len(mat))],
-            ["Material Net Imbalance (USD)", round(float(mat["diff_usd"].sum()), 2)],
-        ],
-        columns=["Metric", "Value"],
-    )
-    end_r = _write_dataframe_table(ws, 5, 2, summary_df, formats={"Value": "#,##0.00"})
-
-    # Material imbalances table
-    mat_start = end_r + 2
-    ws.cell(mat_start, 2, "Material Journal Imbalances (|Debit - Credit| > 0.05)").font = SECTION_FONT
-    end_mat = _write_dataframe_table(
-        ws,
-        mat_start + 1,
-        2,
-        mat,
-        formats={
-            "debit_local": "#,##0.00",
-            "credit_local": "#,##0.00",
-            "diff_local": "#,##0.00",
-            "diff_usd": "$#,##0.00",
-        },
-    )
-
-    # Full 60 company-month table
-    cm_start = end_mat + 2
-    ws.cell(cm_start, 2, "Company x Month Trial Balance (All 60 Entity-Periods)").font = SECTION_FONT
-    cm_show = kpis.company_month_trial_balance[
-        [
-            "fiscal_period",
-            "company_code",
-            "segment",
-            "currency",
-            "journal_count",
-            "line_count",
-            "debit_local",
-            "credit_local",
-            "diff_local",
-            "debit_usd",
-            "credit_usd",
-            "diff_usd",
-            "unbalanced_journals",
-            "tb_status",
-        ]
-    ].copy()
-    _write_dataframe_table(
-        ws,
-        cm_start + 1,
-        2,
-        cm_show,
-        formats={
-            "journal_count": "#,##0",
-            "line_count": "#,##0",
-            "debit_local": "#,##0.00",
-            "credit_local": "#,##0.00",
-            "diff_local": "#,##0.00",
-            "debit_usd": "$#,##0.00",
-            "credit_usd": "$#,##0.00",
-            "diff_usd": "$#,##0.00",
-            "unbalanced_journals": "#,##0",
-        },
-        status_col="tb_status",
-    )
-    ws.freeze_panes = "B5"
-    _auto_fit_columns(ws)
-    ws.column_dimensions["A"].width = 3
-
-
-def _build_gross_margin_sheet(
-    wb: openpyxl.Workbook,
-    kpis: CalculationResults,
-) -> None:
-    ws = wb.create_sheet("Gross Margin %")
-    _write_purpose_banner(
-        ws,
-        "Segment Gross Margin % (USD, Intercompany Excluded)",
-        "Tracks monthly gross margin % by segment in USD (Jan-Jun 2026), excluding intercompany accounts.",
-    )
-
-    # Pivot table (convert % values like 38.77 -> 0.3877 for proper Excel 0.00% formatting & chart axis!)
-    ws["B4"] = "Monthly Gross Margin % by Business Segment (USD)"
-    ws["B4"].font = SECTION_FONT
-    piv = kpis.gross_margin_pivot.copy()
-    pct_cols = [c for c in piv.columns if c != "segment"]
-    for c in pct_cols:
-        piv[c] = (piv[c] / 100.0).round(4)
-
-    piv_formats = {c: "0.00%" for c in pct_cols}
-    piv_end = _write_dataframe_table(ws, 5, 2, piv, formats=piv_formats)
-
-    # Line chart beside or below pivot table
-    chart = LineChart()
-    chart.title = "Monthly Gross Margin % by Segment (USD, Excl. Intercompany)"
-    chart.style = 10
-    chart.y_axis.title = "Gross Margin %"
-    chart.y_axis.number_format = "0.0%"
-    chart.x_axis.title = "Fiscal Period"
-    chart.width = 18
-    chart.height = 10
-
-    # Data rows: 6..10 (5 segments), cols 3..8 (2026-01..2026-06; exclude H1_Total col 9 from trend line)
-    data_ref = Reference(ws, min_col=2, min_row=6, max_col=8, max_row=piv_end)
-    cats_ref = Reference(ws, min_col=3, min_row=5, max_col=8, max_row=5)
-    chart.add_data(data_ref, from_rows=True, titles_from_data=True)
-    chart.set_categories(cats_ref)
-    for s in chart.series:
-        s.marker.symbol = "circle"
-        s.marker.size = 5
-    ws.add_chart(chart, "K4")
-
-    # H1 Summary Table
-    h1_start = piv_end + 2
-    ws.cell(h1_start, 2, "H1 2026 Segment Summary (USD, Excl. Intercompany)").font = SECTION_FONT
-    h1 = kpis.gross_margin_segment_h1.copy()
-    h1["gross_margin_pct"] = (h1["gross_margin_pct"] / 100.0).round(4)
-    h1_end = _write_dataframe_table(
-        ws,
-        h1_start + 1,
-        2,
-        h1,
-        formats={
-            "revenue_usd": "$#,##0.00",
-            "cogs_usd": "$#,##0.00",
-            "gross_profit_usd": "$#,##0.00",
-            "untranslated_lines": "#,##0",
-            "gross_margin_pct": "0.00%",
-        },
-    )
-
-    # Note on Vehicle 2026-05 BR01 missing FX
-    br01_may = kpis.gross_margin_company_month[
-        (kpis.gross_margin_company_month["company_code"] == "BR01")
-        & (kpis.gross_margin_company_month["fiscal_period"] == "2026-05")
-    ].iloc[0]
-    note_row = h1_end + 1
-    ws.cell(
-        note_row,
-        2,
-        (
-            f"Note: Vehicle 2026-05 USD excludes BR01 because BRL 2026-05 FX is missing in fx_rates.csv (not invented). "
-            f"BR01 2026-05 local BRL performance: Revenue BRL {br01_may['revenue_local']:,.2f}, "
-            f"COGS BRL {br01_may['cogs_local']:,.2f}, Local GM% = {br01_may['gm_local_pct']:.2f}%."
-        ),
-    ).font = PURPOSE_FONT
-
-    # Full Segment x Month Detail Table
-    det_start = note_row + 2
-    ws.cell(det_start, 2, "Detailed Segment x Month Financial Breakdown (USD)").font = SECTION_FONT
-    det = kpis.gross_margin_segment_month.copy()
-    det["gross_margin_pct"] = (det["gross_margin_pct"] / 100.0).round(4)
-    _write_dataframe_table(
-        ws,
-        det_start + 1,
-        2,
-        det,
-        formats={
-            "revenue_usd": "$#,##0.00",
-            "cogs_usd": "$#,##0.00",
-            "gross_profit_usd": "$#,##0.00",
-            "eligible_lines": "#,##0",
-            "untranslated_lines": "#,##0",
-            "gross_margin_pct": "0.00%",
-        },
-        status_col="fx_status",
-    )
-
-    ws.freeze_panes = "B5"
-    _auto_fit_columns(ws)
-    ws.column_dimensions["A"].width = 3
-
-
-def _build_close_quality_sheet(
-    wb: openpyxl.Workbook,
-    kpis: CalculationResults,
-) -> None:
-    ws = wb.create_sheet("Close Quality")
-    _write_purpose_banner(
-        ws,
-        "Month-End Close Quality (Manual Journals & Late Postings)",
-        "Measures month-end close discipline via manual journal % and late posting % by fiscal period and entity.",
-    )
-
-    ws["B4"] = "Close Quality by Fiscal Period (Jan–Jun 2026 + H1 Total)"
-    ws["B4"].font = SECTION_FONT
-    cq_p = kpis.close_quality_by_period.copy()
-    for col in ["manual_journal_pct", "late_posting_pct", "late_share_of_manual_pct"]:
-        cq_p[col] = (cq_p[col] / 100.0).round(4)
-
-    cq_end = _write_dataframe_table(
-        ws,
-        5,
-        2,
-        cq_p,
-        formats={
-            "total_journals": "#,##0",
-            "manual_journals": "#,##0",
-            "late_journals": "#,##0",
-            "manual_and_late": "#,##0",
-            "auto_journals": "#,##0",
-            "manual_journal_pct": "0.00%",
-            "late_posting_pct": "0.00%",
-            "late_share_of_manual_pct": "0.00%",
-        },
-    )
-
-    # Bar chart of Manual % and Late % across the 6 months (rows 6..11, excluding H1_Total row 12)
-    chart = BarChart()
-    chart.type = "col"
-    chart.title = "Manual Journal % vs. Late Posting % by Fiscal Period"
-    chart.style = 10
-    chart.y_axis.title = "Share of Total Journals"
-    chart.y_axis.number_format = "0.0%"
-    chart.x_axis.title = "Fiscal Period"
-    chart.width = 17
-    chart.height = 10
-
-    cats = Reference(ws, min_col=2, min_row=6, max_row=11)
-    # manual_journal_pct is col 8 (I? let's compute col indices safely!)
-    # cols starting at B (2): 2=fiscal_period, 3=total, 4=manual, 5=late, 6=manual_and_late, 7=auto, 8=manual_pct, 9=late_pct
-    data_ref = Reference(ws, min_col=8, max_col=9, min_row=5, max_row=11)
-    chart.add_data(data_ref, titles_from_data=True)
-    chart.set_categories(cats)
-    ws.add_chart(chart, "L4")
-
-    comp_start = cq_end + 2
-    ws.cell(comp_start, 2, "Close Quality by Legal Entity (Jan–Jun 2026)").font = SECTION_FONT
-    cq_c = kpis.close_quality_by_company.copy()
-    for col in ["manual_journal_pct", "late_posting_pct"]:
-        cq_c[col] = (cq_c[col] / 100.0).round(4)
-    _write_dataframe_table(
-        ws,
-        comp_start + 1,
-        2,
-        cq_c,
-        formats={
-            "total_journals": "#,##0",
-            "manual_journals": "#,##0",
-            "late_journals": "#,##0",
-            "manual_and_late": "#,##0",
-            "manual_journal_pct": "0.00%",
-            "late_posting_pct": "0.00%",
-        },
-    )
-
-    ws.freeze_panes = "B5"
-    _auto_fit_columns(ws)
-    ws.column_dimensions["A"].width = 3
-
-
-def _build_dq_sheet(
-    wb: openpyxl.Workbook,
-    cleaned: CleanedDatasets,
-    validation: ValidationResult,
-) -> None:
-    ws = wb.create_sheet("Data Quality & Exceptions")
-    _write_purpose_banner(
-        ws,
-        "Data Profiling, Cleaning Reconciliation & Financial Impact",
-        "Summarizes all data-quality checks, row reconciliations, and financial impacts before and after cleaning.",
-    )
-
-    ws["B4"] = "1. Table Row-Count Reconciliation (Before vs. After Cleaning)"
-    ws["B4"].font = SECTION_FONT
-    rec = cleaned.row_reconciliation.copy()
-    rec_end = _write_dataframe_table(
-        ws,
-        5,
-        2,
-        rec,
-        formats={
-            "rows_raw": "#,##0",
-            "rows_clean": "#,##0",
-            "rows_rejected": "#,##0",
-            "rows_imputed_added": "#,##0",
-        },
-        status_col="reconciled",
-    )
-
-    chk_start = rec_end + 2
-    ws.cell(chk_start, 2, "2. Comprehensive Data-Quality Checks & Financial Value Affected").font = SECTION_FONT
-    _write_dataframe_table(
-        ws,
-        chk_start + 1,
-        2,
-        validation.summary_df,
-        formats={
-            "raw_issues": "#,##0",
-            "clean_remaining_issues": "#,##0",
-            "financial_value_usd": "$#,##0.00",
-        },
-        status_col="status",
-    )
-
-    ws.freeze_panes = "B5"
-    _auto_fit_columns(ws)
-    ws.column_dimensions["A"].width = 3
-
-
+# ---------------------------------------------------------------------------
+# 2. AI Declaration
+# ---------------------------------------------------------------------------
 def _build_ai_declaration_sheet(wb: openpyxl.Workbook) -> None:
     ws = wb.create_sheet("AI Declaration")
     ws.views.sheetView[0].showGridLines = True
@@ -649,7 +353,7 @@ def _build_ai_declaration_sheet(wb: openpyxl.Workbook) -> None:
         ),
         (
             "How you checked the AI output",
-            "Reconciled raw vs. clean row counts and signed local totals across all 5 CSVs; ran automated pytest checks for deduplication, FX/COA fixes, intercompany exclusion, and byte-identical reproducibility; spot-checked IN01 April FX, DE01 margin trajectory, and 4 unbalanced AUTO-INV journals.",
+            "Reconciled raw vs. clean row counts and signed local totals across all 5 CSVs; ran 9 automated pytest checks covering deduplication, FX/COA fixes, intercompany exclusion, zero-revenue/missing-FX edge cases, and reproducibility; spot-checked IN01 April FX, DE01 margin trajectory, and 4 unbalanced AUTO-INV journals.",
         ),
         (
             "Benefit you got",
@@ -694,20 +398,572 @@ def _build_ai_declaration_sheet(wb: openpyxl.Workbook) -> None:
     ws.column_dimensions["F"].width = 36
 
 
+# ---------------------------------------------------------------------------
+# 3. Data Quality
+# ---------------------------------------------------------------------------
+def _build_data_quality_sheet(
+    wb: openpyxl.Workbook,
+    cleaned: CleanedDatasets,
+    validation: ValidationResult,
+) -> None:
+    ws = wb.create_sheet("Data Quality")
+    _write_purpose_banner(
+        ws,
+        "Data Quality Profiling, Exceptions & Resolution Status",
+        "Documents all source-to-clean row reconciliations, data-quality exceptions, financial impacts, and resolution status across all five CSVs.",
+    )
+
+    ws["B4"] = "1. Table Row-Count & Financial Reconciliation (Before vs. After Cleaning)"
+    ws["B4"].font = SECTION_FONT
+    rec_end = _write_dataframe_table(
+        ws,
+        5,
+        2,
+        cleaned.row_reconciliation,
+        formats={
+            "rows_raw": "#,##0",
+            "rows_clean": "#,##0",
+            "rows_rejected": "#,##0",
+            "rows_imputed_added": "#,##0",
+        },
+        status_col="reconciled",
+    )
+
+    chk_start = rec_end + 2
+    ws.cell(chk_start, 2, "2. Data-Quality Exceptions & Resolution Status (All 22 Validation Checks)").font = SECTION_FONT
+    chk_end = _write_dataframe_table(
+        ws,
+        chk_start + 1,
+        2,
+        validation.summary_df,
+        formats={
+            "raw_issues": "#,##0",
+            "clean_remaining_issues": "#,##0",
+            "financial_value_usd": "$#,##0.00",
+        },
+        status_col="status",
+        add_autofilter=True,
+    )
+
+    _write_notes_block(
+        ws,
+        chk_end + 2,
+        "3. Source & Data-Quality Methodology Notes",
+        [
+            ("Source files", "input_data/gl_journal_lines.csv (11,239 rows), chart_of_accounts.csv (31 rows), cost_centers.csv (60 rows), company_codes.csv (10 rows), fx_rates.csv (72 rows), and Data_Dictionary_Case_C.xlsx."),
+            ("No silent drops", "All 10 rejected duplicate GL lines and 1 duplicate COA row (410000) are preserved in output/exceptions/rejected_gl_lines.csv and rejected_reference_records.csv."),
+            ("Non-invention policy", "Missing BRL 2026-05 FX rate and unmapped GL account 599999 are never fabricated; BRL 2026-05 USD remains NULL/NaN and 599999 remains UNMAPPED."),
+            ("FX reciprocal fix", "INR 2026-04 quote 73.828 (USD/INR) was corrected to 1/73.828 = 0.013545 (INR/USD), preventing $108.58B USD gross volume distortion."),
+        ],
+    )
+
+    ws.freeze_panes = "B5"
+    _auto_fit_columns(ws)
+    ws.column_dimensions["A"].width = 3
+
+
+# ---------------------------------------------------------------------------
+# 4. Trial Balance
+# ---------------------------------------------------------------------------
+def _build_trial_balance_sheet(
+    wb: openpyxl.Workbook,
+    kpis: CalculationResults,
+) -> None:
+    ws = wb.create_sheet("Trial Balance")
+    _write_purpose_banner(
+        ws,
+        "Journal & Company-Month Trial Balance Validation",
+        "Validates debit-credit balance at journal and company-month levels across Jan-Jun 2026 and highlights accounting imbalances.",
+    )
+
+    jtb = kpis.journal_trial_balance
+    mat = jtb[jtb["tb_status"] == "MATERIAL_IMBALANCE"][
+        ["journal_id", "company_code", "segment", "fiscal_period", "currency", "source", "debit_local", "credit_local", "diff_local", "diff_usd"]
+    ].copy()
+
+    ws["B4"] = "1. Trial Balance Exception Summary (Journal Level)"
+    ws["B4"].font = SECTION_FONT
+    summary_df = pd.DataFrame(
+        [
+            ["Total Distinct Clean Journals", int(len(jtb))],
+            ["Strictly Balanced Journals (diff = 0.00)", int((jtb["tb_status"] == "BALANCED").sum())],
+            ["Rounding Imbalances (0 < |diff| <= 0.05)", int((jtb["tb_status"] == "ROUNDING_IMBALANCE").sum())],
+            ["Material Imbalances (|diff| > 0.05, all AUTO-INV)", int(len(mat))],
+            ["Material Net Imbalance (USD)", round(float(mat["diff_usd"].sum()), 2)],
+        ],
+        columns=["Metric", "Value"],
+    )
+    sum_end = _write_dataframe_table(ws, 5, 2, summary_df, formats={"Value": "#,##0.00"})
+
+    # Exception summary by severity & currency side-by-side or below
+    exc_sum_start = sum_end + 2
+    ws.cell(exc_sum_start, 2, "2. Exception Counts & Values by Severity and Currency").font = SECTION_FONT
+    exc_sum_end = _write_dataframe_table(
+        ws,
+        exc_sum_start + 1,
+        2,
+        kpis.trial_balance_exception_summary,
+        formats={
+            "journal_count": "#,##0",
+            "net_diff_local": "#,##0.00",
+            "abs_diff_local": "#,##0.00",
+            "net_diff_usd": "$#,##0.00",
+            "abs_diff_usd": "$#,##0.00",
+        },
+        status_col="tb_status",
+    )
+
+    mat_start = exc_sum_end + 2
+    ws.cell(mat_start, 2, "3. Material Journal Imbalances (|Debit - Credit| > 0.05)").font = SECTION_FONT
+    mat_end = _write_dataframe_table(
+        ws,
+        mat_start + 1,
+        2,
+        mat,
+        formats={
+            "debit_local": "#,##0.00",
+            "credit_local": "#,##0.00",
+            "diff_local": "#,##0.00",
+            "diff_usd": "$#,##0.00",
+        },
+    )
+    # Conditional formatting on Material diff_local (col J = 10)
+    ws.conditional_formatting.add(
+        f"J{mat_start + 2}:J{mat_end}",
+        CellIsRule(operator="notBetween", formula=["-0.05", "0.05"], fill=ALERT_FILL, font=RED_CF_FONT),
+    )
+
+    cm_start = mat_end + 2
+    ws.cell(cm_start, 2, "4. Company x Month Trial Balance (All 60 Entity-Periods)").font = SECTION_FONT
+    cm_show = kpis.company_month_trial_balance[
+        [
+            "fiscal_period",
+            "company_code",
+            "segment",
+            "currency",
+            "journal_count",
+            "line_count",
+            "debit_local",
+            "credit_local",
+            "diff_local",
+            "fx_rate_to_usd",
+            "debit_usd",
+            "credit_usd",
+            "diff_usd",
+            "unbalanced_journals",
+            "tb_status",
+        ]
+    ].copy()
+    cm_hdr_row = cm_start + 1
+    cm_end = _write_dataframe_table(
+        ws,
+        cm_hdr_row,
+        2,
+        cm_show,
+        formats={
+            "journal_count": "#,##0",
+            "line_count": "#,##0",
+            "debit_local": "#,##0.00",
+            "credit_local": "#,##0.00",
+            "diff_local": "#,##0.00",
+            "fx_rate_to_usd": "0.000000",
+            "debit_usd": "$#,##0.00",
+            "credit_usd": "$#,##0.00",
+            "diff_usd": "$#,##0.00",
+            "unbalanced_journals": "#,##0",
+        },
+        status_col="tb_status",
+        add_autofilter=True,
+    )
+
+    # Excel conditional formatting for diff_local (col J = 10) and diff_usd (col N = 14)
+    first_data = cm_hdr_row + 1
+    for col_letter in ["J", "N"]:
+        rng = f"{col_letter}{first_data}:{col_letter}{cm_end}"
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="notBetween", formula=["-0.05", "0.05"], fill=ALERT_FILL, font=RED_CF_FONT),
+        )
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="between", formula=["0.001", "0.05"], fill=WARN_FILL, font=AMBER_CF_FONT),
+        )
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="between", formula=["-0.05", "-0.001"], fill=WARN_FILL, font=AMBER_CF_FONT),
+        )
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="equal", formula=["0"], fill=PASS_FILL, font=GREEN_CF_FONT),
+        )
+
+    _write_notes_block(
+        ws,
+        cm_end + 2,
+        "5. Source & Methodology Notes",
+        [
+            ("Source", "Cleaned GL dataset (11,229 lines across 3,929 distinct journals) after rejecting 10 exact duplicate lines."),
+            ("Trial balance rule", "diff_local = sum(debit_amount) - sum(credit_amount). Minor +/-0.01 rounding across multi-line entries is flagged as ROUNDING_IMBALANCE; |diff| > 0.05 is escalated as MATERIAL_IMBALANCE."),
+            ("Missing FX note", "BR01 2026-05 local BRL trial balance is complete and balanced (diff_local = 0.00); USD columns are left NULL/NaN because BRL 2026-05 FX is missing in fx_rates.csv."),
+        ],
+    )
+
+    ws.freeze_panes = "B5"
+    _auto_fit_columns(ws)
+    ws.column_dimensions["A"].width = 3
+
+
+# ---------------------------------------------------------------------------
+# 5. Gross Margin
+# ---------------------------------------------------------------------------
+def _build_gross_margin_sheet(
+    wb: openpyxl.Workbook,
+    kpis: CalculationResults,
+) -> None:
+    ws = wb.create_sheet("Gross Margin")
+    _write_purpose_banner(
+        ws,
+        "Segment Gross Margin % Analysis (USD, Excl. Intercompany)",
+        "Calculates monthly gross margin % by business segment in USD from Jan-Jun 2026, excluding intercompany accounts.",
+    )
+
+    ws["B4"] = "1. Monthly Gross Margin % Matrix by Business Segment (USD)"
+    ws["B4"].font = SECTION_FONT
+    piv = kpis.gross_margin_pivot.copy()
+    pct_cols = [c for c in piv.columns if c != "segment"]
+    for c in pct_cols:
+        piv[c] = (piv[c] / 100.0).round(4)
+    piv_end = _write_dataframe_table(ws, 5, 2, piv, formats={c: "0.00%" for c in pct_cols})
+
+    # Line chart of monthly Gross Margin % by Segment
+    chart = LineChart()
+    chart.title = "Monthly Gross Margin % by Business Segment (USD, Jan-Jun 2026)"
+    chart.style = 10
+    chart.y_axis.title = "Gross Margin %"
+    chart.y_axis.number_format = "0.0%"
+    chart.x_axis.title = "Fiscal Period"
+    chart.width = 18
+    chart.height = 10
+    data_ref = Reference(ws, min_col=2, min_row=6, max_col=8, max_row=piv_end)
+    cats_ref = Reference(ws, min_col=3, min_row=5, max_col=8, max_row=5)
+    chart.add_data(data_ref, from_rows=True, titles_from_data=True)
+    chart.set_categories(cats_ref)
+    for s in chart.series:
+        s.marker.symbol = "circle"
+        s.marker.size = 5
+    ws.add_chart(chart, "K4")
+
+    # H1 Summary Table
+    h1_start = piv_end + 2
+    ws.cell(h1_start, 2, "2. H1 2026 Segment Totals (USD, Intercompany Excluded)").font = SECTION_FONT
+    h1 = kpis.gross_margin_segment_h1.copy()
+    h1["gross_margin_pct"] = (h1["gross_margin_pct"] / 100.0).round(4)
+    h1_end = _write_dataframe_table(
+        ws,
+        h1_start + 1,
+        2,
+        h1,
+        formats={
+            "revenue_usd": "$#,##0.00",
+            "cogs_usd": "$#,##0.00",
+            "gross_profit_usd": "$#,##0.00",
+            "untranslated_lines": "#,##0",
+            "gross_margin_pct": "0.00%",
+        },
+    )
+
+    # Segment x Month full table with AutoFilter
+    det_start = h1_end + 2
+    ws.cell(det_start, 2, "3. Detailed Segment x Month Revenue, COGS & Gross Margin % (USD)").font = SECTION_FONT
+    det = kpis.gross_margin_segment_month.copy()
+    det["gross_margin_pct"] = (det["gross_margin_pct"] / 100.0).round(4)
+    det_end = _write_dataframe_table(
+        ws,
+        det_start + 1,
+        2,
+        det,
+        formats={
+            "revenue_usd": "$#,##0.00",
+            "cogs_usd": "$#,##0.00",
+            "gross_profit_usd": "$#,##0.00",
+            "eligible_lines": "#,##0",
+            "translated_lines": "#,##0",
+            "untranslated_lines": "#,##0",
+            "gross_margin_pct": "0.00%",
+        },
+        status_col="fx_status",
+        add_autofilter=True,
+    )
+
+    br01_may = kpis.gross_margin_company_month[
+        (kpis.gross_margin_company_month["company_code"] == "BR01")
+        & (kpis.gross_margin_company_month["fiscal_period"] == "2026-05")
+    ].iloc[0]
+
+    _write_notes_block(
+        ws,
+        det_end + 2,
+        "4. Source & Methodology Notes",
+        [
+            ("Source & filter", "chart_of_accounts.fs_line in {'Revenue', 'Cost of Sales'} joined to clean GL lines; accounts with is_intercompany = 'Y' (420000, 540000; 48 lines) and unmapped 599999 are excluded."),
+            ("Accounting signs & USD", "Revenue (USD) = (credit_amount - debit_amount) * avg_rate; Cost of Sales (USD) = (debit_amount - credit_amount) * avg_rate; Gross Margin % = (Revenue - Cost of Sales) / Revenue * 100."),
+            ("Zero-rev & missing FX", "Division by zero and 100%-untranslated periods return NaN (never fabricated). Vehicle 2026-05 USD reflects MX01 only because BRL 2026-05 FX is missing in fx_rates.csv."),
+            ("BR01 May local margin", f"In local BRL, BR01 2026-05 recorded Revenue BRL {br01_may['revenue_local']:,.2f}, COGS BRL {br01_may['cogs_local']:,.2f}, Local Gross Margin = {br01_may['gm_local_pct']:.2f}%."),
+        ],
+    )
+
+    ws.freeze_panes = "B5"
+    _auto_fit_columns(ws)
+    ws.column_dimensions["A"].width = 3
+
+
+# ---------------------------------------------------------------------------
+# 6. Close Quality
+# ---------------------------------------------------------------------------
+def _build_close_quality_sheet(
+    wb: openpyxl.Workbook,
+    kpis: CalculationResults,
+) -> None:
+    ws = wb.create_sheet("Close Quality")
+    _write_purpose_banner(
+        ws,
+        "Month-End Close Quality (Manual Journals & Late Postings)",
+        "Evaluates month-end close discipline via manual journal % and late posting analysis by fiscal period and legal entity.",
+    )
+
+    ws["B4"] = "1. Monthly Close Quality Metrics (Distinct Journal Grain, Jan-Jun 2026)"
+    ws["B4"].font = SECTION_FONT
+    cq_p = kpis.close_quality_by_period.copy()
+    for col in ["manual_journal_pct", "late_posting_pct", "late_share_of_manual_pct"]:
+        cq_p[col] = (cq_p[col] / 100.0).round(4)
+
+    cq_end = _write_dataframe_table(
+        ws,
+        5,
+        2,
+        cq_p,
+        formats={
+            "total_journals": "#,##0",
+            "manual_journals": "#,##0",
+            "late_journals": "#,##0",
+            "manual_and_late": "#,##0",
+            "auto_journals": "#,##0",
+            "manual_journal_pct": "0.00%",
+            "late_posting_pct": "0.00%",
+            "late_share_of_manual_pct": "0.00%",
+        },
+    )
+
+    # Chart 1: Dedicated Manual Journal % by Fiscal Period
+    manual_chart = BarChart()
+    manual_chart.type = "col"
+    manual_chart.title = "Manual Journal Percentage by Fiscal Period (Jan-Jun 2026)"
+    manual_chart.style = 10
+    manual_chart.y_axis.title = "Manual Journal %"
+    manual_chart.y_axis.number_format = "0.0%"
+    manual_chart.x_axis.title = "Fiscal Period"
+    manual_chart.width = 16
+    manual_chart.height = 9
+    cats = Reference(ws, min_col=2, min_row=6, max_row=11)
+    # Col 8 = manual_journal_pct (B=2 fiscal_period, C=3 total, D=4 manual, E=5 late, F=6 manual_and_late, G=7 auto, H=8 manual_journal_pct, I=9 late_posting_pct)
+    manual_data = Reference(ws, min_col=8, max_col=8, min_row=5, max_row=11)
+    manual_chart.add_data(manual_data, titles_from_data=True)
+    manual_chart.set_categories(cats)
+    ws.add_chart(manual_chart, "L4")
+
+    # Chart 2: Late Posting Analysis (% by Fiscal Period)
+    late_chart = BarChart()
+    late_chart.type = "col"
+    late_chart.title = "Late Posting Rate by Fiscal Period (>=5th Calendar Day)"
+    late_chart.style = 11
+    late_chart.y_axis.title = "Late Posting %"
+    late_chart.y_axis.number_format = "0.0%"
+    late_chart.x_axis.title = "Fiscal Period"
+    late_chart.width = 16
+    late_chart.height = 9
+    late_data = Reference(ws, min_col=9, max_col=9, min_row=5, max_row=11)
+    late_chart.add_data(late_data, titles_from_data=True)
+    late_chart.set_categories(cats)
+    ws.add_chart(late_chart, "L20")
+
+    # Late Posting Analysis Summary Table
+    lp_start = cq_end + 2
+    ws.cell(lp_start, 2, "2. Late Posting Analysis (Source Concentration & Cutoff Compliance)").font = SECTION_FONT
+    h1_row = kpis.close_quality_by_period[kpis.close_quality_by_period["fiscal_period"] == "H1_Total"].iloc[0]
+    lp_df = pd.DataFrame(
+        [
+            ["Manual Journals (source = MANUAL)", int(h1_row["manual_journals"]), int(h1_row["late_journals"]), round(float(h1_row["late_share_of_manual_pct"]) / 100.0, 4), "100% of all 56 late postings originated from MANUAL entries (peak 16 / 22.86% in May 2026)."],
+            ["Automated ERP Journals (AUTO-*)", int(h1_row["auto_journals"]), 0, 0.0, "Zero late postings across all 3,528 automated sub-ledger batches (AP, AR, INV, CASH, PAYROLL, FA, IC)."],
+            ["All Journals (Jan-Jun 2026)", int(h1_row["total_journals"]), int(h1_row["late_journals"]), round(float(h1_row["late_posting_pct"]) / 100.0, 4), "56 late journals overall (1.43% of total); IE01 had 0 late entries while CA01 & IN01 tied highest at 2.05%."],
+        ],
+        columns=["Journal Source Group", "Total Distinct Journals", "Late Journals", "Late Rate", "Key Finding"],
+    )
+    lp_end = _write_dataframe_table(
+        ws,
+        lp_start + 1,
+        2,
+        lp_df,
+        formats={
+            "Total Distinct Journals": "#,##0",
+            "Late Journals": "#,##0",
+            "Late Rate": "0.00%",
+        },
+    )
+
+    # Company-level breakdown with AutoFilter
+    comp_start = lp_end + 2
+    ws.cell(comp_start, 2, "3. Close Quality by Legal Entity (Jan-Jun 2026)").font = SECTION_FONT
+    cq_c = kpis.close_quality_by_company.copy()
+    for col in ["manual_journal_pct", "late_posting_pct"]:
+        cq_c[col] = (cq_c[col] / 100.0).round(4)
+    comp_end = _write_dataframe_table(
+        ws,
+        comp_start + 1,
+        2,
+        cq_c,
+        formats={
+            "total_journals": "#,##0",
+            "manual_journals": "#,##0",
+            "late_journals": "#,##0",
+            "manual_and_late": "#,##0",
+            "manual_journal_pct": "0.00%",
+            "late_posting_pct": "0.00%",
+        },
+        add_autofilter=True,
+    )
+
+    _write_notes_block(
+        ws,
+        comp_end + 2,
+        "4. Source & Methodology Notes",
+        [
+            ("Distinct journal grain", "Counts distinct journal_id values (3,929 journals total), never individual GL lines (11,229 lines)."),
+            ("Manual journal rule", "Manual Journal % = count(distinct journal_id where source == 'MANUAL') / count(distinct journal_id) * 100."),
+            ("Late posting rule", "A journal is late if entry_timestamp >= 5th calendar day 00:00:00 of the month following fiscal_period (e.g., >= 2026-05-05 00:00:00 for 2026-04)."),
+        ],
+    )
+
+    ws.freeze_panes = "B5"
+    _auto_fit_columns(ws)
+    ws.column_dimensions["A"].width = 3
+
+
+# ---------------------------------------------------------------------------
+# 7. Recommendation
+# ---------------------------------------------------------------------------
+def _build_recommendation_sheet(
+    wb: openpyxl.Workbook,
+    kpis: CalculationResults,
+) -> None:
+    ws = wb.create_sheet("Recommendation")
+    _write_purpose_banner(
+        ws,
+        "Executive Recommendation to Corporate Controller",
+        "Delivers a data-verified decision on Electrical Global April revenue, eMobility pricing review, and month-end close remediation.",
+    )
+
+    m = kpis.recommendation_metrics
+
+    ws["B4"] = "1. Executive Decision & 3-Line Summary"
+    ws["B4"].font = SECTION_FONT
+
+    memo_rows = [
+        ("Decision", m["decision"], ALERT_FILL),
+        (
+            "Line 1 — Electrical Global",
+            f"NO-GO on leadership revenue callout: Clean Electrical Global April USD revenue was ${m['eg_apr_rev_usd']:,.2f} ({m['eg_apr_mom_pct']:+.2f}% MoM vs. March's ${m['eg_mar_rev_usd']:,.2f}). The apparent spike was caused by an inverted INR 2026-04 FX quote (73.828 vs. 0.013545) that inflated India (IN01) April revenue from ${m['in01_apr_rev_usd']:,.2f} to ${m['in01_apr_distorted_usd']:,.2f}.",
+            INPUT_FILL,
+        ),
+        (
+            "Line 2 — eMobility Margin",
+            f"MODIFIED PLAN — Defer reactive pricing review: eMobility gross margin is NOT sliding continuously; it troughed in March at {m['emob_mar_gm']:.2f}% (down from {m['emob_jan_gm']:.2f}% in Jan) and rebounded +{m['emob_rebound_bps']} bps across three straight months to {m['emob_jun_gm']:.2f}% in June. Because H1 average ({m['emob_h1_gm']:.2f}%) remains lowest in the portfolio, replace emergency price changes with Q2 COGS & Service Revenue mix sustainment.",
+            INPUT_FILL,
+        ),
+        (
+            "Line 3 — Close Quality",
+            f"Close hygiene requires targeted controls: {m['manual_pct']:.2f}% of journals were manual ({m['manual_cnt']:,}/{m['total_journals']:,}) and {m['late_pct']:.2f}% posted late ({m['late_cnt']}/{m['total_journals']:,} — 100% manual, peaking at {m['may_late_pct']:.2f}% in May). Remediate {m['material_unbalanced_count']} unbalanced AUTO-INV journals (${m['material_unbalanced_usd']:,.2f}), {m['expired_cc_lines']} post-expiry cost-center lines, and missing BRL 2026-05 FX.",
+            INPUT_FILL,
+        ),
+    ]
+
+    r_ptr = 5
+    for lbl, txt, fill in memo_rows:
+        c_lbl = ws.cell(r_ptr, 2, lbl)
+        c_lbl.font = BOLD_FONT
+        c_lbl.fill = SUBHEADER_FILL
+        c_lbl.border = CELL_BORDER
+        c_lbl.alignment = Alignment(vertical="top", wrap_text=True)
+
+        ws.merge_cells(start_row=r_ptr, start_column=3, end_row=r_ptr, end_column=6)
+        c_txt = ws.cell(r_ptr, 3, txt)
+        c_txt.font = BOLD_FONT if lbl == "Decision" else BODY_FONT
+        c_txt.fill = fill
+        c_txt.alignment = Alignment(vertical="top", wrap_text=True)
+        for col_i in range(3, 7):
+            ws.cell(r_ptr, col_i).border = CELL_BORDER
+        ws.row_dimensions[r_ptr].height = 24 if lbl == "Decision" else 48
+        r_ptr += 1
+
+    # Key 5 supporting figures
+    r_ptr += 1
+    ws.cell(r_ptr, 2, "2. Supporting Figures (Max 5 Headline Numbers)").font = SECTION_FONT
+    key_df = pd.DataFrame(
+        [
+            [1, f"${m['eg_apr_rev_usd']:,.2f}", "Electrical Global Apr 2026 Revenue (USD)", "Down 7.59% vs. Mar ($29.23M); raw INR quote 73.828 inflated IN01 ~5,450x", "Gross Margin"],
+            [2, f"{m['emob_mar_gm']:.2f}% -> {m['emob_jun_gm']:.2f}%", "eMobility GM% (Mar trough -> Jun peak)", "+535 bps 3-month rebound; H1 avg 24.03% remains lowest segment", "Gross Margin"],
+            [3, f"{m['manual_pct']:.2f}%", "Manual Journal % (Jan-Jun 2026)", "401 MANUAL journals out of 3,929 distinct journals", "Close Quality"],
+            [4, f"{m['late_pct']:.2f}%", "Late Posting % (>=5th day of next month)", "56 late journals (100% MANUAL); May peak 2.43%", "Close Quality"],
+            [5, f"${m['material_unbalanced_usd']:,.2f}", "Material Trial Balance Imbalances", "4 AUTO-INV journals (BR01 x1, IN01 x3) credited only 90% of COGS debits", "Trial Balance"],
+        ],
+        columns=["#", "Headline Figure", "Metric", "Business Interpretation", "Source Tab"],
+    )
+    key_end = _write_dataframe_table(ws, r_ptr + 1, 2, key_df)
+
+    # Action Plan
+    act_start = key_end + 2
+    ws.cell(act_start, 2, "3. Recommended Actions for Finance & Data Engineering").font = SECTION_FONT
+    actions_df = pd.DataFrame(
+        [
+            [1, "Withdraw Electrical Global April record callout; add FX quote-inversion check (>10x median)", "Controller / Treasury", "Before Friday update", "Prevents $23.32B false IN01 revenue from reaching leadership"],
+            [2, "Defer reactive eMobility pricing review; institutionalize Q2 COGS & Service mix tracking", "Controller / eMobility FP&A", "Next week", "Margin already recovered +535 bps since March without price shock"],
+            [3, "Provide official May 2026 BRL/USD rate and publish restated Vehicle May USD", "Corporate Treasury", "Before H1 lock", "188 BR01 May lines (BRL 25.21M rev; 26.39% local GM) untranslated"],
+            [4, "Post correcting Inventory credit entries for 4 unbalanced AUTO-INV journals", "ERP / Inventory Accounting", "This week", "Clears $30,278.63 trial balance gap in BR01 & IN01"],
+            [5, "Enforce ERP block on 4 closed cost centers & clear 599999 bank-park items", "Master Data & GL Ops", "Month-end close", "Stops post-expiry postings (299 lines / $156.2M) and clears suspense"],
+        ],
+        columns=["#", "Action", "Owner", "Timeline", "Expected Impact"],
+    )
+    act_end = _write_dataframe_table(ws, act_start + 1, 2, actions_df)
+
+    _write_notes_block(
+        ws,
+        act_end + 2,
+        "4. Source & Methodology Notes",
+        [
+            ("Reproducibility", "Every figure on this tab ties directly to output/gl_analytical_dataset.csv and output/kpis/*.csv generated by `python src/main.py`."),
+            ("Data integrity", "Zero fabricated FX rates or account mappings; all 11,229 clean GL lines and 10 rejected duplicate rows reconcile to the 11,239 raw rows."),
+        ],
+    )
+
+    ws.freeze_panes = "B5"
+    _auto_fit_columns(ws)
+    ws.column_dimensions["A"].width = 3
+
+
 def generate_excel_reports(
     cleaned: CleanedDatasets,
     validation: ValidationResult,
     kpis: CalculationResults,
     output_paths: list[Path],
 ) -> list[Path]:
-    """Build the styled Case C workbook and save to all target paths."""
+    """Build the 7-tab Case_C_Results.xlsx workbook and save to all target paths."""
     wb = openpyxl.Workbook()
     _build_submission_sheet(wb, cleaned=cleaned, validation=validation, kpis=kpis)
+    _build_ai_declaration_sheet(wb)
+    _build_data_quality_sheet(wb, cleaned=cleaned, validation=validation)
     _build_trial_balance_sheet(wb, kpis=kpis)
     _build_gross_margin_sheet(wb, kpis=kpis)
     _build_close_quality_sheet(wb, kpis=kpis)
-    _build_dq_sheet(wb, cleaned=cleaned, validation=validation)
-    _build_ai_declaration_sheet(wb)
+    _build_recommendation_sheet(wb, kpis=kpis)
 
     saved: list[Path] = []
     for idx, path in enumerate(output_paths):

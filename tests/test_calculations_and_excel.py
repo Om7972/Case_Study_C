@@ -203,22 +203,26 @@ def test_excel_report_generates_all_tabs_and_charts(tmp_path: Path):
     validation = validate_datasets(raw, cleaned)
     kpis = compute_all_kpis(cleaned, transformed, validation)
 
-    out_xlsx = tmp_path / "Case_C_Test_Report.xlsx"
+    out_xlsx = tmp_path / "Case_C_Results.xlsx"
     generate_excel_reports(cleaned, validation, kpis, [out_xlsx])
     assert out_xlsx.exists()
 
     wb = openpyxl.load_workbook(out_xlsx)
     expected_tabs = [
         "Submission",
-        "Monthly Trial Balance",
-        "Gross Margin %",
-        "Close Quality",
-        "Data Quality & Exceptions",
         "AI Declaration",
+        "Data Quality",
+        "Trial Balance",
+        "Gross Margin",
+        "Close Quality",
+        "Recommendation",
     ]
     assert wb.sheetnames == expected_tabs
-    for tab in ["Monthly Trial Balance", "Gross Margin %", "Close Quality", "Data Quality & Exceptions"]:
-        assert wb[tab]["B2"].value is not None and len(str(wb[tab]["B2"].value)) > 10
+    for tab in ["Data Quality", "Trial Balance", "Gross Margin", "Close Quality", "Recommendation"]:
+        assert wb[tab]["B2"].value is not None and len(str(wb[tab]["B2"].value)) > 15
+        if tab != "Recommendation":
+            assert wb[tab].auto_filter.ref is not None
 
-    assert len(wb["Gross Margin %"]._charts) == 1
-    assert len(wb["Close Quality"]._charts) == 1
+    assert len(wb["Trial Balance"].conditional_formatting) >= 4
+    assert len(wb["Gross Margin"]._charts) == 1
+    assert len(wb["Close Quality"]._charts) == 2

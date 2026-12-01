@@ -125,10 +125,10 @@ def run_etl_pipeline(
         kpi_paths = save_kpi_outputs(kpis, output_dir=output_dir)
         logger.info("  Saved %d KPI & recommendation files under %s", len(kpi_paths), output_dir / "kpis")
 
-        # 6. Generate formatted Excel workbook report
-        logger.info("Step 6/6: Generating styled Excel workbooks with charts...")
+        # 6. Generate formatted Excel workbook report (output/Case_C_Results.xlsx)
+        logger.info("Step 6/6: Generating styled 7-tab Excel workbook (Case_C_Results.xlsx)...")
         if excel_paths is None:
-            targets = [output_dir / "Case_C_Financial_Report.xlsx"]
+            targets = [output_dir / "Case_C_Results.xlsx"]
             if output_dir.resolve() == (PROJECT_ROOT / "output").resolve():
                 targets.append(PROJECT_ROOT / "submission_yourname_case_c" / "Case_C_Results.xlsx")
         else:

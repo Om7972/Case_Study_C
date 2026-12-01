@@ -135,10 +135,10 @@ case-c-gl-margin-analysis/
 │   ├── transformations.py           # Star-schema joins, USD translation, analytical flags
 │   ├── validation.py                # Raw vs. clean & analytical integrity checks
 │   ├── calculations.py              # Trial balance, segment GM%, close quality & memo
-│   ├── excel_report.py              # Styled multi-tab Excel workbook + charts
+│   ├── excel_report.py              # Styled 7-tab Case_C_Results.xlsx workbook + charts
 │   └── main.py                      # Reproducible end-to-end ETL & reporting entrypoint
 ├── output/
-│   ├── Case_C_Financial_Report.xlsx # Styled 6-tab Excel report with native charts
+│   ├── Case_C_Results.xlsx          # Styled 7-tab Excel report with charts & conditional formatting
 │   ├── gl_analytical_dataset.csv    # Final clean analytical dataset (11,229 rows)
 │   ├── analytical/                  # Analytical line-level & journal-header tables
 │   ├── cleaned/                     # Cleaned reference & GL staging tables
