@@ -1,0 +1,11 @@
+segment,company_code,entity_name,total_journals,manual_journals,late_journals,manual_and_late,manual_journal_pct,late_posting_pct
+Aerospace,GB01,Aerospace - United Kingdom,385,37,6,6,9.61,1.56
+Aerospace,US02,Aerospace - US,386,38,4,4,9.84,1.04
+Electrical Americas,CA01,Electrical Americas - Canada,391,43,8,8,11.0,2.05
+Electrical Americas,US01,Electrical Americas - US Operations,403,43,5,5,10.67,1.24
+Electrical Global,CN01,Electrical Global - China,401,41,7,7,10.22,1.75
+Electrical Global,IE01,Electrical Global - Ireland,396,36,0,0,9.09,0.0
+Electrical Global,IN01,Electrical Global - India,391,43,8,8,11.0,2.05
+Vehicle,BR01,Vehicle - Brazil,384,36,6,6,9.38,1.56
+Vehicle,MX01,Vehicle - Mexico,402,42,7,7,10.45,1.74
+eMobility,DE01,eMobility - Germany,390,42,5,5,10.77,1.28

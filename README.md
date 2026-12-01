@@ -134,17 +134,24 @@ case-c-gl-margin-analysis/
 │   ├── data_cleaning.py             # Deterministic cleaning & exception capture
 │   ├── transformations.py           # Star-schema joins, USD translation, analytical flags
 │   ├── validation.py                # Raw vs. clean & analytical integrity checks
-│   └── main.py                      # Reproducible end-to-end ETL entrypoint
+│   ├── calculations.py              # Trial balance, segment GM%, close quality & memo
+│   ├── excel_report.py              # Styled multi-tab Excel workbook + charts
+│   └── main.py                      # Reproducible end-to-end ETL & reporting entrypoint
 ├── output/
+│   ├── Case_C_Financial_Report.xlsx # Styled 6-tab Excel report with native charts
 │   ├── gl_analytical_dataset.csv    # Final clean analytical dataset (11,229 rows)
 │   ├── analytical/                  # Analytical line-level & journal-header tables
 │   ├── cleaned/                     # Cleaned reference & GL staging tables
 │   ├── exceptions/                  # Rejected records, exception rows & audit logs
+│   ├── kpis/                        # Trial balances, Gross Margin %, Close Quality & memo
 │   ├── reports/                     # Data-quality summary, imbalance log & MD report
 │   └── logs/etl_pipeline.log        # Execution log
+├── submission_yourname_case_c/
+│   └── Case_C_Results.xlsx          # Populated Case C submission workbook
 ├── tests/
 │   ├── test_cleaning_and_validation.py
-│   └── test_transformations_and_pipeline.py
+│   ├── test_transformations_and_pipeline.py
+│   └── test_calculations_and_excel.py
 ├── pyproject.toml
 └── requirements.txt
 ```
