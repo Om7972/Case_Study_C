@@ -260,70 +260,59 @@ def clean_fx_rates(
         df_clean = df.drop(columns=["raw_row_index"]).copy()
         rows_after_dedup = len(df_clean)
 
-    # 3. Detect and impute missing (rate_month, from_currency, to_currency)
-    all_months = sorted(
-        set(df_clean["rate_month"]).union(set(required_months or []))
-    )
+    # 3. Detect missing (rate_month, from_currency, to_currency) WITHOUT inventing synthetic rates
+    df_clean["fx_dq_flag"] = df_clean["fx_dq_flag"].fillna("CLEAN")
+    df_clean = df_clean.sort_values(["from_currency", "rate_month"]).reset_index(drop=True)
+
+    check_months = sorted(set(df_clean["rate_month"]).union(set(required_months or [])))
     all_currencies = sorted(df_clean["from_currency"].unique())
     full_grid = pd.MultiIndex.from_product(
-        [all_months, all_currencies, ["USD"]],
+        [check_months, all_currencies, ["USD"]],
         names=["rate_month", "from_currency", "to_currency"],
     ).to_frame(index=False)
 
-    merged = full_grid.merge(
+    merged_check = full_grid.merge(
         df_clean,
         on=["rate_month", "from_currency", "to_currency"],
         how="left",
     )
-    missing_mask = merged["avg_rate"].isna()
-    imputed_rows: list[dict[str, Any]] = []
+    missing_mask = merged_check["avg_rate"].isna()
     if missing_mask.any():
-        merged = merged.sort_values(["from_currency", "rate_month"]).reset_index(drop=True)
-        for curr in merged.loc[merged["avg_rate"].isna(), "from_currency"].unique():
-            curr_mask = merged["from_currency"] == curr
-            interpolated = merged.loc[curr_mask, "avg_rate"].interpolate(method="linear")
-            missing_curr_idx = merged.index[curr_mask & merged["avg_rate"].isna()]
-            for idx in missing_curr_idx:
-                est_rate = float(interpolated.loc[idx])
-                merged.loc[idx, "avg_rate"] = round(est_rate, 6)
-                merged.loc[idx, "avg_rate_raw"] = "MISSING"
-                merged.loc[idx, "fx_dq_flag"] = "IMPUTED_INTERPOLATED"
-                imputed_rows.append(
-                    {
-                        "rate_month": merged.loc[idx, "rate_month"],
-                        "from_currency": curr,
-                        "to_currency": "USD",
-                        "avg_rate": round(est_rate, 6),
-                        "avg_rate_raw": "MISSING",
-                        "fx_dq_flag": "IMPUTED_INTERPOLATED",
-                        "raw_row_index": -1,
-                        "table_name": "fx_rates",
-                        "disposition": "IMPUTED",
-                        "exception_code": "MISSING_FX_RATE",
-                        "exception_detail": f"Missing FX rate for {curr} {merged.loc[idx, 'rate_month']} imputed via linear interpolation of adjacent months.",
-                    }
-                )
-
-        fx_exceptions.append(pd.DataFrame(imputed_rows))
+        missing_rows = merged_check[missing_mask].copy()
+        missing_rows["avg_rate_raw"] = "MISSING"
+        missing_rows["fx_dq_flag"] = "MISSING_NOT_INVENTED"
+        missing_rows["raw_row_index"] = -1
+        missing_rows["table_name"] = "fx_rates"
+        missing_rows["disposition"] = "FLAGGED_NOT_INVENTED"
+        missing_rows["exception_code"] = "MISSING_FX_RATE"
+        missing_rows["exception_detail"] = missing_rows.apply(
+            lambda r: (
+                f"Missing FX rate for {r['from_currency']} {r['rate_month']}; "
+                "not invented (USD translation left NULL/NaN)."
+            ),
+            axis=1,
+        )
+        fx_exceptions.append(missing_rows)
         audit.append(
             {
                 "table_name": "fx_rates",
                 "issue_code": "MISSING_FX_RATE",
-                "disposition": "CORRECTED",
+                "disposition": "FLAGGED_NOT_INVENTED",
                 "rows_before": rows_after_dedup,
-                "rows_after": len(merged),
-                "rows_affected": len(imputed_rows),
-                "local_currency": ", ".join(sorted({r["from_currency"] for r in imputed_rows})),
+                "rows_after": len(df_clean),
+                "rows_affected": len(missing_rows),
+                "local_currency": ", ".join(sorted(missing_rows["from_currency"].unique())),
                 "financial_value_local": 0.0,
                 "financial_value_usd": 0.0,
-                "details": "Imputed missing BRL 2026-05 FX rate (midpoint of 2026-04 and 2026-06 = 0.190364).",
+                "details": (
+                    "Missing BRL 2026-05 FX rate detected; left missing (no synthetic rate invented). "
+                    "Affected BR01 2026-05 GL lines retain local amounts with USD left NULL/NaN."
+                ),
             }
         )
 
-    merged["fx_dq_flag"] = merged["fx_dq_flag"].fillna("CLEAN")
-    merged = merged.sort_values(["from_currency", "rate_month"]).reset_index(drop=True)
     exc_df = pd.concat(fx_exceptions, ignore_index=True) if fx_exceptions else pd.DataFrame()
-    return merged, exc_df, audit
+    return df_clean, exc_df, audit
 
 
 def _parse_date_series(series: pd.Series) -> pd.Series:
@@ -735,6 +724,12 @@ def _build_gl_audit_entries(
             "Postings to cost centers past valid_to=2026-03-31 (active_flag=N).",
         ),
         (
+            "MISSING_FX_RATE",
+            "FLAGGED",
+            "is_missing_fx_rate",
+            "GL lines lacking an official FX rate in fx_rates.csv (USD left NULL/NaN; not invented).",
+        ),
+        (
             "JOURNAL_ROUNDING_IMBALANCE",
             "FLAGGED",
             "is_journal_unbalanced_rounding",
@@ -841,9 +836,9 @@ def clean_all(raw: RawDatasets) -> CleanedDatasets:
                 "rows_raw": len(raw.fx_rates),
                 "rows_clean": len(clean_fx),
                 "rows_rejected": 1,
-                "rows_imputed_added": 1,
-                "reconciled": len(raw.fx_rates) - 1 + 1 == len(clean_fx),
-                "notes": "72 raw - 1 duplicate (EUR 2026-03 consolidated) + 1 imputed (BRL 2026-05) = 72 clean; INR 2026-04 inverted",
+                "rows_imputed_added": 0,
+                "reconciled": len(raw.fx_rates) - 1 == len(clean_fx),
+                "notes": "72 raw - 1 duplicate (EUR 2026-03 consolidated) = 71 clean; INR 2026-04 inverted; BRL 2026-05 missing (not invented)",
             },
             {
                 "table_name": "gl_journal_lines",

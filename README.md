@@ -118,3 +118,85 @@ You must be able to explain every line of code you submit. In the interview, you
 This is mock data and safe to use in prompts. In a real job, never paste confidential company data into public AI tools.
 
 All company, vendor, customer and amount data in this case study is fictitious and created for assessment only.
+
+---
+
+## 10. ETL Pipeline Implementation & Transformation Rules
+
+### Project Structure
+
+```text
+case-c-gl-margin-analysis/
+├── input_data/                      # Read-only raw source CSVs
+├── Data_Dictionary_Case_C.xlsx      # Column definitions & business rules
+├── src/
+│   ├── data_loading.py              # Read-only CSV + Data Dictionary extraction
+│   ├── data_cleaning.py             # Deterministic cleaning & exception capture
+│   ├── transformations.py           # Star-schema joins, USD translation, analytical flags
+│   ├── validation.py                # Raw vs. clean & analytical integrity checks
+│   └── main.py                      # Reproducible end-to-end ETL entrypoint
+├── output/
+│   ├── gl_analytical_dataset.csv    # Final clean analytical dataset (11,229 rows)
+│   ├── analytical/                  # Analytical line-level & journal-header tables
+│   ├── cleaned/                     # Cleaned reference & GL staging tables
+│   ├── exceptions/                  # Rejected records, exception rows & audit logs
+│   ├── reports/                     # Data-quality summary, imbalance log & MD report
+│   └── logs/etl_pipeline.log        # Execution log
+├── tests/
+│   ├── test_cleaning_and_validation.py
+│   └── test_transformations_and_pipeline.py
+├── pyproject.toml
+└── requirements.txt
+```
+
+### How to Run
+
+Install dependencies (if not already installed):
+
+```bash
+pip install -r requirements.txt
+```
+
+Run the complete end-to-end ETL pipeline with one command from the project root:
+
+```bash
+python src/main.py
+```
+
+Run the automated test suite:
+
+```bash
+pytest -v
+```
+
+### Cleaning & Transformation Rules
+
+1. **Read-Only Extraction & Dictionary Verification (`data_loading.py`)**
+   - All five CSVs (`gl_journal_lines.csv`, `chart_of_accounts.csv`, `cost_centers.csv`, `company_codes.csv`, `fx_rates.csv`) are loaded strictly as strings (`dtype=str`, `keep_default_na=False`) with exact schema validation. Original source files are never modified.
+   - `Data_Dictionary_Case_C.xlsx` is parsed to verify column definitions and business semantics.
+
+2. **Deduplication & Exception Preservation (`data_cleaning.py`)**
+   - **`gl_journal_lines`**: 10 exact duplicate rows across 5 journals (`JECA012026000369`, `JECN012026000243`, `JEMX012026000293`, `JEUS012026000190`, `JEUS012026000343`) are removed (`keep="first"`) from the clean dataset (11,239 raw -> 11,229 clean) and preserved in `output/exceptions/rejected_gl_lines.csv`.
+   - **`chart_of_accounts`**: Duplicate `gl_account = 410000` (`Services Revenue (old)`) is rejected to `output/exceptions/rejected_reference_records.csv` (31 raw -> 30 clean), preventing 2× join fan-out across 371 Service Revenue lines. Lowercase `fs_line` values (`balance sheet`, `sg&a`, `r&d`, `revenue`) are normalized to canonical casing (`Balance Sheet`, `SG&A`, `R&D`, `Revenue`).
+
+3. **Standardization & Non-Invention Policy (`data_cleaning.py`)**
+   - **GL account formatting**: Leading/trailing whitespace and trailing `.0` suffixes on `gl_account` (20 rows) are stripped while retaining `gl_account_raw`.
+   - **Unmapped GL account (`599999`)**: 4 `MANUAL` bank-park lines posting to `599999` do not exist in `chart_of_accounts.csv`. **No synthetic account mapping is invented**: they are tagged `fs_line = "UNMAPPED"`, `is_unmapped_gl_account = True`, and excluded from segment gross margin (`is_excluded_from_segment_gm = True`) while keeping their cash-offset journals intact for trial balance checks.
+   - **Debit/credit normalization**: 6 lines with negative `debit_amount` (and `credit_amount = 0`) are normalized to positive `credit_amount` (`debit_amount = 0.0`), preserving `signed_amount_local = debit_amount - credit_amount` and fixing raw debit/credit sums.
+   - **Currency imputation**: 10 blank `currency` values are deterministically backfilled from `company_codes.local_currency` (100% matched by `company_code`).
+   - **Dates & fiscal period**: `posting_date` (`YYYY-MM-DD`) and `entry_timestamp` (`YYYY-MM-DD HH:MM:SS`) are parsed across SAP and ORACLE. 14 rows where `posting_date` falls outside `fiscal_period` (and `entry_timestamp < posting_date`) are retained and flagged (`is_posting_date_period_mismatch = True`); per the Data Dictionary, `fiscal_period` governs reporting.
+   - **FX rates**:
+     - `INR 2026-04` (`73.828`, an inverted USD/INR quote) is mathematically corrected via reciprocal `1 / 73.828 = 0.013545`.
+     - `EUR 2026-03` duplicate source rows (`1.070357` and `1.086412`) are consolidated to their arithmetic mean (`1.0783845`) with both raw rows preserved in `rejected_reference_records.csv`.
+     - `BRL 2026-05` is missing in `fx_rates.csv`. **No synthetic FX rate is invented**: `fx_rates_clean` contains 71 observed currency-month rows, `BRL 2026-05` is logged as `MISSING_FX_RATE` (`FLAGGED_NOT_INVENTED`), and the 188 `BR01` `2026-05` GL lines retain local `BRL` amounts with `fx_rate_to_usd` and USD columns left `NaN` (`is_fx_translated = False`).
+
+4. **Star-Schema Joins, Ownership & Validity Validation (`transformations.py`)**
+   - Every join (`chart_of_accounts` on `gl_account`, `company_codes` on `company_code`, `cost_centers` on `cost_center`, `fx_rates` on `(fiscal_period, currency)`) enforces `validate="many_to_one"` to guarantee zero row fan-out.
+   - Source `journal_id`, `line_no`, and `raw_row_index` are preserved on every row, and a companion `output/analytical/journal_header_analytical.csv` (3,929 unique journals) is produced.
+   - Cost-center ownership (`cost_centers.company_code == gl.company_code`) and validity windows (`valid_from` to `valid_to`) are checked per `fiscal_period`: 16 P&L lines missing `cost_center` are flagged `MISSING_ON_PL`, and 299 clean lines (300 raw) posted in Apr–Jun 2026 to 4 closed cost centers (`valid_to = 2026-03-31`, `active_flag = N`) are flagged `EXPIRED_OR_INACTIVE`.
+
+5. **USD Translation, Intercompany Exclusion & Close-Quality Flags (`transformations.py`)**
+   - Where an official FX rate exists (`is_fx_translated = True`), `debit_usd`, `credit_usd`, and `signed_amount_usd` are computed as `local_amount * avg_rate` rounded to 2 decimal places.
+   - Intercompany accounts (`chart_of_accounts.is_intercompany == "Y"`, i.e. `420000` and `540000`) are tagged `is_excluded_from_segment_gm = True` and `gm_category = "Intercompany Excluded"`, ensuring `revenue_usd = 0.0` and `cogs_usd = 0.0` on intercompany lines.
+   - Close-quality attributes are attached per line and journal: `is_manual_journal` (`source == "MANUAL"`), `late_cutoff_timestamp` (5th calendar day `00:00:00` of the month following `fiscal_period`), and `is_late_posting` (`entry_timestamp >= late_cutoff_timestamp`).
+

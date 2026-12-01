@@ -7,7 +7,7 @@
 | `company_codes` | 10 | 10 | 0 | 0 | True | 100% matched |
 | `chart_of_accounts` | 31 | 30 | 1 | 0 | True | 31 raw = 30 clean + 1 duplicate (410000) rejected |
 | `cost_centers` | 60 | 60 | 0 | 0 | True | 100% matched; 4 inactive cost centers flagged |
-| `fx_rates` | 72 | 72 | 1 | 1 | True | 72 raw - 1 duplicate (EUR 2026-03 consolidated) + 1 imputed (BRL 2026-05) = 72 clean; INR 2026-04 inverted |
+| `fx_rates` | 72 | 71 | 1 | 0 | True | 72 raw - 1 duplicate (EUR 2026-03 consolidated) = 71 clean; INR 2026-04 inverted; BRL 2026-05 missing (not invented) |
 | `gl_journal_lines` | 11,239 | 11,229 | 10 | 0 | True | 11,239 raw = 11,229 clean + 10 rejected; signed local total diff = 0.0 |
 
 ## 2. Comprehensive Data-Quality Checks & Financial Impact
@@ -22,18 +22,18 @@
 | Date Formats & Logic | Unparseable posting_date or entry_timestamp | `gl_journal_lines` | 0 | 0 | PASS | VERIFIED: Uniform ISO formats across SAP & ORACLE | 0.00 | $0.00 |
 | Date Formats & Logic | posting_date outside fiscal_period (and entry_timestamp < posting_date) | `gl_journal_lines` | 14 | 14 | FLAGGED | FLAGGED: Retained; fiscal_period used per Data Dictionary | BRL 249,237.97; CAD 38,118.90; CNY 43,339.07; EUR 1,371,933.18; INR 5,019,734.34; MXN 2,969,454.72; USD 5,418,360.81 | $7,203,308.85 |
 | Debit & Credit Values | Negative debit_amount / credit_amount | `gl_journal_lines` | 6 | 0 | PASS | CORRECTED: Negative debit moved to positive credit | EUR 242,395.39; USD 4,939,905.19 | $5,201,277.49 |
-| Debit & Credit Values | Journals with rounding imbalance (|debit - credit| <= 0.05) | `gl_journal_lines` | 519 | 519 | FLAGGED | FLAGGED: Retained (minor +/-0.01 rounding) | BRL -0.11; CAD 0.03; CNY 0.07; EUR 0.31; GBP -0.05; INR -0.06; MXN 0.08; USD 0.08 | $0.51 |
+| Debit & Credit Values | Journals with rounding imbalance (|debit - credit| <= 0.05) | `gl_journal_lines` | 519 | 519 | FLAGGED | FLAGGED: Retained (minor +/-0.01 rounding) | BRL -0.11; CAD 0.03; CNY 0.07; EUR 0.31; GBP -0.05; INR -0.06; MXN 0.08; USD 0.08 | $0.48 |
 | Debit & Credit Values | Journals with material imbalance (|debit - credit| > 0.05) | `gl_journal_lines` | 4 | 4 | FLAGGED | FLAGGED: Escalate 4 AUTO-INV journals (10% short credit) | BRL 17,618.03; INR 2,025,774.38 | $30,278.63 |
 | GL Account Mappings | Malformed gl_account strings (whitespace or trailing '.0') | `gl_journal_lines` | 20 | 0 | PASS | CORRECTED: Trimmed whitespace and stripped '.0' | BRL 4,397,684.36; CAD 138,545.90; CNY 2,062,096.05; EUR 422,905.91; GBP 10,915.78; INR 7,474,988.86; MXN 2,807,860.79; USD 1,552,009.04 | $3,511,510.74 |
 | GL Account Mappings | Unmapped gl_account (599999) missing from chart_of_accounts | `gl_journal_lines` | 4 | 4 | FLAGGED | FLAGGED: Retained as Unmapped / Suspense | CNY 82,715.71; EUR 55,108.15; MXN 41,532.71 | $72,624.90 |
-| GL Account Mappings | Duplicate gl_account 410000 in chart_of_accounts | `chart_of_accounts` | 1 | 0 | PASS | REJECTED: Duplicate 410000 removed from COA | BRL 9,503,556.37; CAD 2,274,437.80; CNY 21,368,766.36; EUR 5,939,293.73; GBP 2,586,817.66; INR 67,635,798.92; MXN 39,722,211.06; USD 19,830,401.92 | $39,115,892.99 |
+| GL Account Mappings | Duplicate gl_account 410000 in chart_of_accounts | `chart_of_accounts` | 1 | 0 | PASS | REJECTED: Duplicate 410000 removed from COA | BRL 9,503,556.37; CAD 2,274,437.80; CNY 21,368,766.36; EUR 5,939,293.73; GBP 2,586,817.66; INR 67,635,798.92; MXN 39,722,211.06; USD 19,830,401.92 | $38,725,013.13 |
 | GL Account Mappings | Inconsistent fs_line casing in chart_of_accounts | `chart_of_accounts` | 5 | 0 | PASS | CORRECTED: Canonical fs_line casing applied | N/A | $0.00 |
 | Company Codes | Missing or unmapped company_code | `gl_journal_lines` | 0 | 0 | PASS | VERIFIED: All 10 company codes valid | 0.00 | $0.00 |
 | Cost Centers | Orphan or cross-company cost_center codes | `gl_journal_lines` | 0 | 0 | PASS | VERIFIED: All non-blank cost centers valid & same-company | 0.00 | $0.00 |
-| Cost Centers | Postings to expired/inactive cost centers (after valid_to=2026-03-31) | `gl_journal_lines` | 300 | 299 | FLAGGED | FLAGGED: Retained; escalate master-data control gap | BRL 2,606,933.65; CNY 10,240,285.93; MXN 327,774,130.46; USD 135,055,033.01 | $156,407,208.04 |
+| Cost Centers | Postings to expired/inactive cost centers (after valid_to=2026-03-31) | `gl_journal_lines` | 300 | 299 | FLAGGED | FLAGGED: Retained; escalate master-data control gap | BRL 2,606,933.65; CNY 10,240,285.93; MXN 327,774,130.46; USD 135,055,033.01 | $156,203,713.92 |
 | FX Rates | Inverted FX rate (INR 2026-04 = 73.828) | `fx_rates` | 1 | 0 | PASS | CORRECTED: Inverted to 0.013545 (1/73.828) | INR 1,470,968,086.61 | $108,578,707,635.51 |
 | FX Rates | Duplicate FX rate (EUR 2026-03: 1.070357 & 1.086412) | `fx_rates` | 2 | 0 | PASS | CORRECTED: Consolidated to arithmetic mean (1.0783845) | EUR 104,730,944.30 | $112,940,227.06 |
-| FX Rates | Missing FX rate (BRL 2026-05) | `fx_rates` | 1 | 0 | PASS | CORRECTED: Imputed midpoint of 2026-04 & 2026-06 (0.190364) | BRL 126,021,278.21 | $23,989,914.56 |
+| FX Rates | Missing FX rate (BRL 2026-05) | `fx_rates` | 1 | 188 | FLAGGED | FLAGGED: Missing rate not invented; USD left NULL/NaN | BRL 126,021,278.21 | $0.00 |
 | Currencies & Consistency | Non-blank currency != company local_currency or to_currency != USD | `gl_journal_lines / fx_rates` | 0 | 0 | PASS | VERIFIED: All currencies match company local_currency | 0.00 | $0.00 |
 | Currencies & Consistency | Source/created_by consistency & minimum 2 lines per journal | `gl_journal_lines` | 0 | 0 | PASS | VERIFIED: All AUTO-* use SYS_BATCH; all journals >= 2 lines | 0.00 | $0.00 |
 

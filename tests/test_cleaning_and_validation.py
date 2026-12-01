@@ -31,7 +31,7 @@ def test_clean_all_reconciliation_and_no_silent_drops():
     assert len(cleaned.gl_journal_lines) == 11229
     assert len(cleaned.rejected_gl_lines) == 10
     assert len(cleaned.chart_of_accounts) == 30
-    assert len(cleaned.fx_rates) == 72
+    assert len(cleaned.fx_rates) == 71
 
     # Verify duplicate 410000 was removed cleanly
     assert (cleaned.chart_of_accounts["gl_account"] == "410000").sum() == 1
@@ -42,7 +42,7 @@ def test_clean_all_reconciliation_and_no_silent_drops():
         == "Service Revenue"
     )
 
-    # Verify FX fixes: INR 2026-04 inverted, EUR 2026-03 deduplicated, BRL 2026-05 imputed
+    # Verify FX fixes: INR 2026-04 inverted, EUR 2026-03 deduplicated, BRL 2026-05 NOT invented
     fx = cleaned.fx_rates
     inr_apr = fx.loc[(fx["from_currency"] == "INR") & (fx["rate_month"] == "2026-04"), "avg_rate"].iloc[0]
     assert 0.013 < inr_apr < 0.014
@@ -52,8 +52,7 @@ def test_clean_all_reconciliation_and_no_silent_drops():
     assert abs(float(eur_mar["avg_rate"].iloc[0]) - 1.0783845) < 1e-6
 
     brl_may = fx[(fx["from_currency"] == "BRL") & (fx["rate_month"] == "2026-05")]
-    assert len(brl_may) == 1
-    assert abs(float(brl_may["avg_rate"].iloc[0]) - 0.1903645) < 1e-5
+    assert len(brl_may) == 0
 
     # Verify GL corrections
     gl = cleaned.gl_journal_lines

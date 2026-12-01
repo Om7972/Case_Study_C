@@ -2,5 +2,5 @@ table_name,rows_raw,rows_clean,rows_rejected,rows_imputed_added,reconciled,notes
 company_codes,10,10,0,0,True,100% matched
 chart_of_accounts,31,30,1,0,True,31 raw = 30 clean + 1 duplicate (410000) rejected
 cost_centers,60,60,0,0,True,100% matched; 4 inactive cost centers flagged
-fx_rates,72,72,1,1,True,72 raw - 1 duplicate (EUR 2026-03 consolidated) + 1 imputed (BRL 2026-05) = 72 clean; INR 2026-04 inverted
+fx_rates,72,71,1,0,True,72 raw - 1 duplicate (EUR 2026-03 consolidated) = 71 clean; INR 2026-04 inverted; BRL 2026-05 missing (not invented)
 gl_journal_lines,11239,11229,10,0,True,"11,239 raw = 11,229 clean + 10 rejected; signed local total diff = 0.0"

@@ -420,11 +420,11 @@ def validate_datasets(raw: RawDatasets, cleaned: CleanedDatasets) -> ValidationR
         "Missing FX rate (BRL 2026-05)",
         "fx_rates",
         1,
-        0,
+        len(brl_may),
         _format_local_totals(brl_may, "currency", "gross_amount_local"),
-        brl_may["gross_amount_usd"].sum(),
-        "CORRECTED: Imputed midpoint of 2026-04 & 2026-06 (0.190364)",
-        f"Enabled USD translation for {len(brl_may)} BR01 2026-05 GL lines.",
+        0.0,
+        "FLAGGED: Missing rate not invented; USD left NULL/NaN",
+        f"BRL 2026-05 missing in fx_rates.csv; {len(brl_may)} BR01 2026-05 GL lines retain local BRL amounts with USD untranslated.",
     )
 
     # 9. Currencies & Other Consistency Checks
@@ -455,11 +455,15 @@ def validate_datasets(raw: RawDatasets, cleaned: CleanedDatasets) -> ValidationR
     )
 
     summary_df = pd.DataFrame(checks)
+    unexpected_missing_fx = clean_gl[
+        clean_gl["is_missing_fx_rate"]
+        & ~((clean_gl["currency"] == "BRL") & (clean_gl["fiscal_period"] == "2026-05"))
+    ]
     has_blocking = bool(
         clean_gl["is_invalid_posting_date"].any()
         or clean_gl["is_invalid_entry_timestamp"].any()
         or clean_gl["is_missing_company_code"].any()
-        or clean_gl["is_missing_fx_rate"].any()
+        or not unexpected_missing_fx.empty
         or clean_gl["is_duplicate_composite_key"].any()
     )
 
@@ -540,6 +544,44 @@ def _build_markdown_report(
         ]
     )
     return "\n".join(lines) + "\n"
+
+
+def validate_analytical_dataset(
+    cleaned: CleanedDatasets,
+    gl_analytical: pd.DataFrame,
+    journal_header: pd.DataFrame,
+) -> dict[str, Any]:
+    """Verify integrity invariants of the transformed analytical dataset."""
+    expected_rows = len(cleaned.gl_journal_lines)
+    actual_rows = len(gl_analytical)
+    if actual_rows != expected_rows:
+        raise ValueError(
+            f"Analytical row count mismatch: expected {expected_rows}, got {actual_rows}"
+        )
+
+    if gl_analytical.duplicated(subset=["journal_id", "line_no"]).any():
+        raise ValueError("Duplicate (journal_id, line_no) detected in gl_analytical_dataset")
+
+    if journal_header["journal_id"].duplicated().any():
+        raise ValueError("Duplicate journal_id detected in journal_header_analytical")
+
+    ic_rows = gl_analytical[gl_analytical["is_intercompany"] == "Y"]
+    if not ic_rows["is_excluded_from_segment_gm"].all():
+        raise ValueError("Intercompany rows must all have is_excluded_from_segment_gm=True")
+    if ((ic_rows["revenue_usd"].fillna(0.0) != 0.0) | (ic_rows["cogs_usd"].fillna(0.0) != 0.0)).any():
+        raise ValueError("Intercompany rows leaked into segment revenue_usd or cogs_usd")
+
+    untranslated = gl_analytical[~gl_analytical["is_fx_translated"]]
+    if untranslated["signed_amount_usd"].notna().any():
+        raise ValueError("Untranslated rows must not have synthetic USD amounts")
+
+    return {
+        "analytical_rows": actual_rows,
+        "journal_header_rows": len(journal_header),
+        "intercompany_excluded_rows": int(ic_rows.shape[0]),
+        "untranslated_rows": int(untranslated.shape[0]),
+        "unmapped_account_rows": int(gl_analytical["is_unmapped_gl_account"].sum()),
+    }
 
 
 def save_validation_outputs(result: ValidationResult, output_dir: Path) -> dict[str, Path]:

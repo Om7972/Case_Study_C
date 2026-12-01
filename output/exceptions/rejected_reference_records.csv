@@ -3,4 +3,4 @@ gl_account,account_name,account_type,fs_line,is_intercompany,raw_row_index,table
 ,,,,,52,fx_rates,CORRECTED,INVERTED_FX_RATE,Inverted rate 73.828 for INR 2026-04 replaced with 1 / 73.828 = 0.013545,2026-04,INR,USD,73.828,73.828,CLEAN
 ,,,,,32,fx_rates,REJECTED_CONSOLIDATED,DUPLICATE_FX_RATE,Multiple FX rates for same currency-month; consolidated using arithmetic mean.,2026-03,EUR,USD,1.070357,1.070357,CLEAN
 ,,,,,33,fx_rates,REJECTED_CONSOLIDATED,DUPLICATE_FX_RATE,Multiple FX rates for same currency-month; consolidated using arithmetic mean.,2026-03,EUR,USD,1.086412,1.086412,CLEAN
-,,,,,-1,fx_rates,IMPUTED,MISSING_FX_RATE,Missing FX rate for BRL 2026-05 imputed via linear interpolation of adjacent months.,2026-05,BRL,USD,0.190364,MISSING,IMPUTED_INTERPOLATED
+,,,,,-1,fx_rates,FLAGGED_NOT_INVENTED,MISSING_FX_RATE,Missing FX rate for BRL 2026-05; not invented (USD translation left NULL/NaN).,2026-05,BRL,USD,,MISSING,MISSING_NOT_INVENTED
