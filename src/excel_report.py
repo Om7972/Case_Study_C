@@ -340,10 +340,10 @@ def _build_ai_declaration_sheet(wb: openpyxl.Workbook) -> None:
     ws["B2"].font = TITLE_FONT
 
     entries = [
-        ("AI tool(s) used", "Antigravity (Gemini)"),
+        ("AI tool(s) used", "Google Antigravity (ChatGPT was not used in this workflow)"),
         (
-            "What you used it for (which steps)",
-            "Data profiling scripts, modular Python ETL architecture (data_loading, data_cleaning, transformations, validation, calculations, excel_report), pytest suite, and Excel formatting.",
+            "What each tool was used for",
+            "Google Antigravity: Read-only schema/DQ profiling of the 5 CSVs and Data Dictionary, designing and implementing the modular Python ETL pipeline (data_loading, data_cleaning, transformations, validation, calculations, excel_report), writing the pytest suite, and formatting Case_C_Results.xlsx.",
         ),
         (
             "2-3 key prompts (as typed)",
@@ -352,24 +352,24 @@ def _build_ai_declaration_sheet(wb: openpyxl.Workbook) -> None:
             "3) 'Build the complete end-to-end ETL pipeline... Do not invent missing FX rates or account mappings.'",
         ),
         (
-            "How you checked the AI output",
-            "Reconciled raw vs. clean row counts and signed local totals across all 5 CSVs; ran 9 automated pytest checks covering deduplication, FX/COA fixes, intercompany exclusion, zero-revenue/missing-FX edge cases, and reproducibility; spot-checked IN01 April FX, DE01 margin trajectory, and 4 unbalanced AUTO-INV journals.",
+            "How I validated the generated code and results",
+            "Verified raw vs. clean row reconciliation across all 5 CSVs and signed local totals; verified SHA-256 hashes of input_data/ remain unchanged; executed `python src/main.py` end-to-end and ran the pytest suite covering deduplication, FX/COA fixes, intercompany exclusion, zero-revenue/missing-FX edge cases, Excel workbook opening/chart references, and two-run byte reproducibility; spot-checked IN01 April FX (73.828 -> 0.013545), DE01 monthly margins, and the 4 unbalanced AUTO-INV journals.",
         ),
         (
-            "Benefit you got",
-            "Rapidly uncovered 14 distinct data-quality anomalies across 5 files and built a reproducible, unit-tested Python pipeline with full exception audit trails.",
+            "Benefits of using AI",
+            "Accelerated root-cause discovery across 11,239 GL lines (uncovering inverted INR FX, COA 410000 duplication, negative debits, and 10% short credits) and enforced clean, repeatable modular Python engineering with automated tests.",
         ),
         (
-            "What worked well with AI",
-            "Systematic cross-table profiling (catching COA 410000 duplication, INR 2026-04 inverted FX rate, negative debits, and 10% short credits) and clean separation of ETL stages.",
+            "What worked well",
+            "Systematic cross-table DQ profiling, strict many-to-one join validation, preservation of rejected/exception datasets, and rapid iteration on OpenPyXL styling and native charts.",
         ),
         (
-            "What did not work well with AI",
-            "Initial FX cleaning interpolated missing BRL 2026-05, and initial journal_header grouping split 4 journals because of differing created_by IDs across lines.",
+            "What did not work well",
+            "Initial AI cleaning interpolated missing BRL 2026-05 FX rates synthetically, and initial journal_header grouping split 4 journals (3,933 vs 3,929) because two lines shared different created_by user IDs.",
         ),
         (
-            "One place you disagreed with or corrected the AI",
-            "Removed synthetic interpolation of missing BRL 2026-05 FX rate so missing rates/mappings are never invented (kept USD as NULL/NaN and reported BR01 local GM% separately), and fixed journal_header grouping to aggregate strictly by journal_id.",
+            "One AI-generated suggestion reviewed, disagreed with, or corrected",
+            "Rejected the AI's initial linear interpolation of the missing BRL 2026-05 FX rate so no missing rates or account mappings are invented (left USD as NULL/NaN and reported BR01 local BRL margin separately), and corrected journal_header aggregation to group strictly by journal_id.",
         ),
         ("Declaration: I can explain every line of code I submit (Yes / No)", "Yes"),
     ]
@@ -919,20 +919,19 @@ def _build_recommendation_sheet(
     )
     key_end = _write_dataframe_table(ws, r_ptr + 1, 2, key_df)
 
-    # Action Plan
+    # Confirmed Findings vs Data Limitations vs Recommendations
     act_start = key_end + 2
-    ws.cell(act_start, 2, "3. Recommended Actions for Finance & Data Engineering").font = SECTION_FONT
-    actions_df = pd.DataFrame(
+    ws.cell(act_start, 2, "3. Confirmed Findings, Data Limitations & Action Plan").font = SECTION_FONT
+    cdl_df = pd.DataFrame(
         [
-            [1, "Withdraw Electrical Global April record callout; add FX quote-inversion check (>10x median)", "Controller / Treasury", "Before Friday update", "Prevents $23.32B false IN01 revenue from reaching leadership"],
-            [2, "Defer reactive eMobility pricing review; institutionalize Q2 COGS & Service mix tracking", "Controller / eMobility FP&A", "Next week", "Margin already recovered +535 bps since March without price shock"],
-            [3, "Provide official May 2026 BRL/USD rate and publish restated Vehicle May USD", "Corporate Treasury", "Before H1 lock", "188 BR01 May lines (BRL 25.21M rev; 26.39% local GM) untranslated"],
-            [4, "Post correcting Inventory credit entries for 4 unbalanced AUTO-INV journals", "ERP / Inventory Accounting", "This week", "Clears $30,278.63 trial balance gap in BR01 & IN01"],
-            [5, "Enforce ERP block on 4 closed cost centers & clear 599999 bank-park items", "Master Data & GL Ops", "Month-end close", "Stops post-expiry postings (299 lines / $156.2M) and clears suspense"],
+            ["Confirmed Finding", "Electrical Global Apr revenue was $27.01M (-7.59% MoM vs Mar $29.23M); CN01 (-13.44%) & IE01 (-6.20%) fell while IN01 grew +5.21% USD.", "Withdraw April record callout; add >10x FX inversion check (Treasury, Before Friday)."],
+            ["Confirmed Finding", "eMobility GM% troughed in Mar (21.36%) and rebounded +535 bps to Jun (26.71%); 100% of 56 late journals are MANUAL.", "Defer reactive pricing review; target Q2 sustainment & manual close discipline (Controller, Next week)."],
+            ["Data Limitation", "GL contains Product (400000) & Service (410000) totals without unit prices, volumes, or SKU mix; pricing cannot be isolated from GL.", "Pull sub-ledger price/volume/cost data before evaluating any structural pricing action (FP&A, Next sprint)."],
+            ["Data Limitation", "BRL 2026-05 FX missing (188 BR01 May lines untranslated in USD; BR01 local GM% = 26.39%); 4 AUTO-INV JEs unbalanced ($30,278.63); 599999 unmapped (4 lines); 299 expired-CC lines.", "Supply official May BRL/USD rate, post 4 AUTO-INV Inventory corrections, and block closed CCs in ERP (Treasury & GL Ops, Month-end)."],
         ],
-        columns=["#", "Action", "Owner", "Timeline", "Expected Impact"],
+        columns=["Classification", "Evidence / Constraint", "Recommended Action (Owner, Timeline)"],
     )
-    act_end = _write_dataframe_table(ws, act_start + 1, 2, actions_df)
+    act_end = _write_dataframe_table(ws, act_start + 1, 2, cdl_df)
 
     _write_notes_block(
         ws,

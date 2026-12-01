@@ -223,6 +223,8 @@ def test_excel_report_generates_all_tabs_and_charts(tmp_path: Path):
         if tab != "Recommendation":
             assert wb[tab].auto_filter.ref is not None
 
-    assert len(wb["Trial Balance"].conditional_formatting) >= 4
+    assert len(wb["Trial Balance"].conditional_formatting) == 3
+    total_cf_rules = sum(len(cf.rules) for cf in wb["Trial Balance"].conditional_formatting)
+    assert total_cf_rules == 9
     assert len(wb["Gross Margin"]._charts) == 1
     assert len(wb["Close Quality"]._charts) == 2

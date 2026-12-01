@@ -1,27 +1,27 @@
-2026-12-01 13:21:03 | INFO     | case_c_etl | Starting Case C ETL pipeline (input=D:\Case_C_Project\case-c-gl-margin-analysis\input_data, output=D:\Case_C_Project\case-c-gl-margin-analysis\output)
-2026-12-01 13:21:03 | INFO     | case_c_etl | Step 1/6: Extracting raw CSVs and Excel data dictionary...
-2026-12-01 13:21:03 | INFO     | case_c_etl |   Loaded gl_journal_lines     : 11,239 rows
-2026-12-01 13:21:03 | INFO     | case_c_etl |   Loaded chart_of_accounts    : 31 rows
-2026-12-01 13:21:03 | INFO     | case_c_etl |   Loaded cost_centers         : 60 rows
-2026-12-01 13:21:03 | INFO     | case_c_etl |   Loaded company_codes        : 10 rows
-2026-12-01 13:21:03 | INFO     | case_c_etl |   Loaded fx_rates             : 72 rows
-2026-12-01 13:21:03 | INFO     | case_c_etl |   Loaded data_dictionary      : 37 rows
-2026-12-01 13:21:03 | INFO     | case_c_etl | Step 2/6: Cleaning datasets and preserving exceptions...
-2026-12-01 13:21:06 | INFO     | case_c_etl |   Reconciled company_codes      : raw=10 -> clean=10, rejected=0, reconciled=True
-2026-12-01 13:21:06 | INFO     | case_c_etl |   Reconciled chart_of_accounts  : raw=31 -> clean=30, rejected=1, reconciled=True
-2026-12-01 13:21:06 | INFO     | case_c_etl |   Reconciled cost_centers       : raw=60 -> clean=60, rejected=0, reconciled=True
-2026-12-01 13:21:06 | INFO     | case_c_etl |   Reconciled fx_rates           : raw=72 -> clean=71, rejected=1, reconciled=True
-2026-12-01 13:21:06 | INFO     | case_c_etl |   Reconciled gl_journal_lines   : raw=11239 -> clean=11229, rejected=10, reconciled=True
-2026-12-01 13:21:06 | INFO     | case_c_etl |   Saved 10 cleaned/exception files under D:\Case_C_Project\case-c-gl-margin-analysis\output
-2026-12-01 13:21:06 | INFO     | case_c_etl | Step 3/6: Building analytical dataset (star-schema joins & USD translation)...
-2026-12-01 13:21:10 | INFO     | case_c_etl |   Analytical GL dataset : 11,229 rows x 57 columns -> D:\Case_C_Project\case-c-gl-margin-analysis\output\gl_analytical_dataset.csv
-2026-12-01 13:21:10 | INFO     | case_c_etl |   Journal header table  : 3,929 unique journals -> D:\Case_C_Project\case-c-gl-margin-analysis\output\analytical\journal_header_analytical.csv
-2026-12-01 13:21:10 | INFO     | case_c_etl | Step 4/6: Running validation checks and generating DQ reports...
-2026-12-01 13:21:10 | INFO     | case_c_etl |   Analytical checks passed: {'analytical_rows': 11229, 'journal_header_rows': 3929, 'intercompany_excluded_rows': 48, 'untranslated_rows': 188, 'unmapped_account_rows': 4}
-2026-12-01 13:21:10 | INFO     | case_c_etl | Step 5/6: Computing trial balances, gross margin %, close quality & recommendation...
-2026-12-01 13:21:13 | INFO     | case_c_etl |   Calculation checks passed: {'distinct_journals_checked': 3929, 'company_month_tb_rows': 60, 'imbalanced_journals': 523, 'gross_margin_segment_month_rows': 30, 'h1_total_revenue_usd': 784266124.71, 'h1_total_cogs_usd': 508868479.37, 'h1_manual_pct': 10.21, 'h1_late_pct': 1.43, 'all_checks_passed': True}
-2026-12-01 13:21:13 | INFO     | case_c_etl |   Saved 11 KPI & recommendation files under D:\Case_C_Project\case-c-gl-margin-analysis\output\kpis
-2026-12-01 13:21:13 | INFO     | case_c_etl | Step 6/6: Generating styled 7-tab Excel workbook (Case_C_Results.xlsx)...
-2026-12-01 13:21:16 | INFO     | case_c_etl |   Saved Excel report -> D:\Case_C_Project\case-c-gl-margin-analysis\output\Case_C_Results.xlsx
-2026-12-01 13:21:16 | INFO     | case_c_etl |   Saved Excel report -> D:\Case_C_Project\case-c-gl-margin-analysis\submission_yourname_case_c\Case_C_Results_latest.xlsx
-2026-12-01 13:21:16 | INFO     | case_c_etl | End-to-end pipeline completed successfully (0 blocking errors, 7 flagged DQ items documented).
+2026-12-01 13:26:00 | INFO     | case_c_etl | Starting Case C ETL pipeline (input=D:\Case_C_Project\case-c-gl-margin-analysis\input_data, output=D:\Case_C_Project\case-c-gl-margin-analysis\output)
+2026-12-01 13:26:00 | INFO     | case_c_etl | Step 1/6: Extracting raw CSVs and Excel data dictionary...
+2026-12-01 13:26:00 | INFO     | case_c_etl |   Loaded gl_journal_lines     : 11,239 rows
+2026-12-01 13:26:00 | INFO     | case_c_etl |   Loaded chart_of_accounts    : 31 rows
+2026-12-01 13:26:00 | INFO     | case_c_etl |   Loaded cost_centers         : 60 rows
+2026-12-01 13:26:00 | INFO     | case_c_etl |   Loaded company_codes        : 10 rows
+2026-12-01 13:26:00 | INFO     | case_c_etl |   Loaded fx_rates             : 72 rows
+2026-12-01 13:26:00 | INFO     | case_c_etl |   Loaded data_dictionary      : 37 rows
+2026-12-01 13:26:00 | INFO     | case_c_etl | Step 2/6: Cleaning datasets and preserving exceptions...
+2026-12-01 13:26:05 | INFO     | case_c_etl |   Reconciled company_codes      : raw=10 -> clean=10, rejected=0, reconciled=True
+2026-12-01 13:26:05 | INFO     | case_c_etl |   Reconciled chart_of_accounts  : raw=31 -> clean=30, rejected=1, reconciled=True
+2026-12-01 13:26:05 | INFO     | case_c_etl |   Reconciled cost_centers       : raw=60 -> clean=60, rejected=0, reconciled=True
+2026-12-01 13:26:05 | INFO     | case_c_etl |   Reconciled fx_rates           : raw=72 -> clean=71, rejected=1, reconciled=True
+2026-12-01 13:26:05 | INFO     | case_c_etl |   Reconciled gl_journal_lines   : raw=11239 -> clean=11229, rejected=10, reconciled=True
+2026-12-01 13:26:05 | INFO     | case_c_etl |   Saved 10 cleaned/exception files under D:\Case_C_Project\case-c-gl-margin-analysis\output
+2026-12-01 13:26:05 | INFO     | case_c_etl | Step 3/6: Building analytical dataset (star-schema joins & USD translation)...
+2026-12-01 13:26:09 | INFO     | case_c_etl |   Analytical GL dataset : 11,229 rows x 57 columns -> D:\Case_C_Project\case-c-gl-margin-analysis\output\gl_analytical_dataset.csv
+2026-12-01 13:26:09 | INFO     | case_c_etl |   Journal header table  : 3,929 unique journals -> D:\Case_C_Project\case-c-gl-margin-analysis\output\analytical\journal_header_analytical.csv
+2026-12-01 13:26:09 | INFO     | case_c_etl | Step 4/6: Running validation checks and generating DQ reports...
+2026-12-01 13:26:10 | INFO     | case_c_etl |   Analytical checks passed: {'analytical_rows': 11229, 'journal_header_rows': 3929, 'intercompany_excluded_rows': 48, 'untranslated_rows': 188, 'unmapped_account_rows': 4}
+2026-12-01 13:26:10 | INFO     | case_c_etl | Step 5/6: Computing trial balances, gross margin %, close quality & recommendation...
+2026-12-01 13:26:14 | INFO     | case_c_etl |   Calculation checks passed: {'distinct_journals_checked': 3929, 'company_month_tb_rows': 60, 'imbalanced_journals': 523, 'gross_margin_segment_month_rows': 30, 'h1_total_revenue_usd': 784266124.71, 'h1_total_cogs_usd': 508868479.37, 'h1_manual_pct': 10.21, 'h1_late_pct': 1.43, 'all_checks_passed': True}
+2026-12-01 13:26:14 | INFO     | case_c_etl |   Saved 11 KPI & recommendation files under D:\Case_C_Project\case-c-gl-margin-analysis\output\kpis
+2026-12-01 13:26:14 | INFO     | case_c_etl | Step 6/6: Generating styled 7-tab Excel workbook (Case_C_Results.xlsx)...
+2026-12-01 13:26:16 | INFO     | case_c_etl |   Saved Excel report -> D:\Case_C_Project\case-c-gl-margin-analysis\output\Case_C_Results.xlsx
+2026-12-01 13:26:16 | INFO     | case_c_etl |   Saved Excel report -> D:\Case_C_Project\case-c-gl-margin-analysis\submission_yourname_case_c\Case_C_Results_latest.xlsx
+2026-12-01 13:26:16 | INFO     | case_c_etl | End-to-end pipeline completed successfully (0 blocking errors, 7 flagged DQ items documented).
