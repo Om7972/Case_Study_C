@@ -1,0 +1,6 @@
+gl_account,account_name,account_type,fs_line,is_intercompany,raw_row_index,table_name,disposition,exception_code,exception_detail,rate_month,from_currency,to_currency,avg_rate,avg_rate_raw,fx_dq_flag
+410000,Services Revenue (old),Revenue,Revenue,N,31,chart_of_accounts,REJECTED,DUPLICATE_GL_ACCOUNT,Duplicate gl_account in chart_of_accounts; retained primary active mapping.,,,,,,
+,,,,,52,fx_rates,CORRECTED,INVERTED_FX_RATE,Inverted rate 73.828 for INR 2026-04 replaced with 1 / 73.828 = 0.013545,2026-04,INR,USD,73.828,73.828,CLEAN
+,,,,,32,fx_rates,REJECTED_CONSOLIDATED,DUPLICATE_FX_RATE,Multiple FX rates for same currency-month; consolidated using arithmetic mean.,2026-03,EUR,USD,1.070357,1.070357,CLEAN
+,,,,,33,fx_rates,REJECTED_CONSOLIDATED,DUPLICATE_FX_RATE,Multiple FX rates for same currency-month; consolidated using arithmetic mean.,2026-03,EUR,USD,1.086412,1.086412,CLEAN
+,,,,,-1,fx_rates,IMPUTED,MISSING_FX_RATE,Missing FX rate for BRL 2026-05 imputed via linear interpolation of adjacent months.,2026-05,BRL,USD,0.190364,MISSING,IMPUTED_INTERPOLATED

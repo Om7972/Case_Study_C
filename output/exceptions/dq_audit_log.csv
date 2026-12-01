@@ -1,0 +1,18 @@
+table_name,issue_code,disposition,rows_before,rows_after,rows_affected,local_currency,financial_value_local,financial_value_usd,details
+company_codes,CLEAN_STANDARDIZE,KEPT,10,10,0,N/A,0.0,0.0,Trimmed whitespace and verified 10 unique company codes.
+chart_of_accounts,COA_FS_LINE_CASING,CORRECTED,31,31,5,N/A,0.0,0.0,"Standardized fs_line casing (Balance Sheet, Revenue, Cost of Sales, SG&A, R&D, Other)."
+chart_of_accounts,DUPLICATE_GL_ACCOUNT,REJECTED,31,30,1,N/A,0.0,0.0,Removed duplicate gl_account 410000 ('Services Revenue (old)') to prevent 2x join fan-out on 371 GL lines.
+cost_centers,COST_CENTER_INACTIVE_MASTER,FLAGGED,60,60,4,N/A,0.0,0.0,Parsed valid_from/valid_to; flagged 4 inactive cost centers with valid_to=2026-03-31.
+fx_rates,INVERTED_FX_RATE,CORRECTED,72,72,1,INR,0.0,0.0,Corrected inverted INR 2026-04 rate (73.828 -> 0.013545).
+fx_rates,DUPLICATE_FX_RATE,CORRECTED,72,71,2,EUR,0.0,0.0,Consolidated duplicate EUR 2026-03 FX rates (1.070357 and 1.086412) to mean 1.0783845.
+fx_rates,MISSING_FX_RATE,CORRECTED,71,72,1,BRL,0.0,0.0,Imputed missing BRL 2026-05 FX rate (midpoint of 2026-04 and 2026-06 = 0.190364).
+gl_journal_lines,DUPLICATE_JOURNAL_LINE,REJECTED,11239,11229,10,"CAD, CNY, MXN, USD",19069820.04,6821890.72,Removed 10 exact duplicate GL rows across 5 journals; preserved in rejected_gl_lines.csv.
+gl_journal_lines,GL_ACCOUNT_REFORMATTED,CORRECTED,11229,11229,20,"BRL, CAD, CNY, EUR, GBP, INR, MXN, USD",18867006.69,3511510.74,Trimmed spaces and stripped trailing '.0' on gl_account.
+gl_journal_lines,NEGATIVE_DEBIT_TO_CREDIT,CORRECTED,11229,11229,6,"EUR, USD",5182300.58,5201277.49,Normalized negative debit_amount into positive credit_amount (net signed debit-credit unchanged).
+gl_journal_lines,MISSING_CURRENCY_IMPUTED,CORRECTED,11229,11229,10,"BRL, CAD, EUR, GBP, INR, USD",5347305.96,1132812.58,Backfilled blank currency from company_codes.local_currency.
+gl_journal_lines,UNMAPPED_GL_ACCOUNT,FLAGGED,11229,11229,4,"CNY, EUR, MXN",179356.57,72624.9,Account 599999 ('Unidentified bank debit - park') missing from chart_of_accounts; retained & flagged.
+gl_journal_lines,POSTING_DATE_PERIOD_MISMATCH,FLAGGED,11229,11229,14,"BRL, CAD, CNY, EUR, INR, MXN, USD",15110178.99,7203308.85,posting_date month differs from fiscal_period (and entry_timestamp precedes posting_date).
+gl_journal_lines,MISSING_PL_COST_CENTER,FLAGGED,11229,11229,16,"BRL, CAD, CNY, EUR, GBP, INR, MXN",6106086.7,826301.25,P&L lines (4xxxxx-8xxxxx) missing cost_center.
+gl_journal_lines,EXPIRED_COST_CENTER_POSTING,FLAGGED,11229,11229,299,"BRL, CNY, MXN, USD",475676383.05,156407208.04,Postings to cost centers past valid_to=2026-03-31 (active_flag=N).
+gl_journal_lines,JOURNAL_ROUNDING_IMBALANCE,FLAGGED,11229,11229,2273,"BRL, CAD, CNY, EUR, GBP, INR, MXN, USD",3458230156.19,620885383.71,Lines belonging to journals with +/-0.01 local-currency rounding imbalance.
+gl_journal_lines,JOURNAL_MATERIAL_IMBALANCE,FLAGGED,11229,11229,20,"BRL, INR",38824455.63,575294.23,Lines belonging to 4 AUTO-INV journals with material (~10%) debit>credit imbalance.
