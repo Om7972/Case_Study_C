@@ -121,6 +121,7 @@ def run_etl_pipeline(
         # 5. Compute financial KPIs, trial balances, close quality & Controller recommendation
         logger.info("Step 5/6: Computing trial balances, gross margin %, close quality & recommendation...")
         kpis = compute_all_kpis(cleaned=cleaned, transformed=transformed, validation=validation)
+        logger.info("  Calculation checks passed: %s", kpis.calculation_validation)
         kpi_paths = save_kpi_outputs(kpis, output_dir=output_dir)
         logger.info("  Saved %d KPI & recommendation files under %s", len(kpi_paths), output_dir / "kpis")
 

@@ -710,8 +710,15 @@ def generate_excel_reports(
     _build_ai_declaration_sheet(wb)
 
     saved: list[Path] = []
-    for path in output_paths:
+    for idx, path in enumerate(output_paths):
         path.parent.mkdir(parents=True, exist_ok=True)
-        wb.save(path)
-        saved.append(path)
+        try:
+            wb.save(path)
+            saved.append(path)
+        except PermissionError:
+            if idx == 0:
+                raise
+            fallback = path.with_name(f"{path.stem}_latest{path.suffix}")
+            wb.save(fallback)
+            saved.append(fallback)
     return saved
